@@ -202,7 +202,19 @@
             </div>
           </div>
 
-          <!-- 展开的诊断与审计抽屉 -->
+          <!-- 4. 上下文解剖台 & Skill 追踪（直出展示） -->
+          <div class="glass-bezel">
+            <div class="glass-cavity sub-chamber">
+              <div class="sub-chamber-hdr" style="margin-bottom:6px;">
+                <span class="sub-chamber-title">上下文解剖台 &amp; Skills</span>
+                <span id="ctx-skill-count" class="sub-chamber-tag">0 Skill</span>
+              </div>
+              <div id="ctx-anatomy-list" class="anat-list"></div>
+              <div id="ctx-skill-row" class="skill-row"></div>
+            </div>
+          </div>
+
+          <!-- 展开的轨迹与审计抽屉 -->
           <div id="ctx-more-body" class="glass-bezel hidden">
             <div id="ctx-more-content" class="glass-cavity ctx-more-content"></div>
           </div>
@@ -210,7 +222,7 @@
 
         <footer class="ctx-chassis-footer">
           <button id="btn-ctx-drawer" class="ctx-drawer-trigger" type="button" aria-expanded="false">
-            <span>解剖台 · Skill · 轨迹 · 审计</span>
+            <span>执行轨迹 · 文件雷达 · 命令审计</span>
             <small id="ctx-drawer-arrow">展开 ▼</small>
           </button>
         </footer>

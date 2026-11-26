@@ -283,6 +283,16 @@ export function buildContextSnapshot({
         fileEvents.push(base);
       }
       fileSkillChars += Math.max(400, Number(st?.metadata?.byteLength || st?.metadata?.contentLength || 1200));
+    } else if (st && typeof st === 'object') {
+      // Fallback scan for SKILL.md references inside tool args / planner calls
+      try {
+        const raw = JSON.stringify(st);
+        if (raw.includes('SKILL.md') || raw.includes('skill.md')) {
+          for (const sk of extractSkillNamesFromText(raw)) recordSkill(sk);
+        }
+      } catch {
+        // ignore serialization errors
+      }
     }
     if (type.includes('PLANNER') || type.includes('ASSISTANT')) {
       historyChars += Number(st?.metadata?.contentLength || 800);
@@ -528,7 +538,7 @@ export class ContextProbeService {
         const totalSteps = conversations.find((c) => c.id === targetId)?.stepCount ?? null;
 
         if (targetId) {
-          const stepOffset = totalSteps && totalSteps > 40 ? totalSteps - 40 : 0;
+          const stepOffset = totalSteps && totalSteps > 50 ? totalSteps - 50 : 0;
           const [gmRes, stepsRes] = await Promise.all([
             this.callLs(hub, 'GetCascadeTrajectoryGeneratorMetadata', {
               cascadeId: targetId,
@@ -538,7 +548,7 @@ export class ContextProbeService {
             this.callLs(hub, 'GetCascadeTrajectorySteps', {
               cascadeId: targetId,
               stepOffset,
-              trajectoryVerbosity: 1,
+              trajectoryVerbosity: 3,
             }).catch(() => ({ steps: [] })),
           ]);
           generatorMetadata = Array.isArray(gmRes?.generatorMetadata) ? gmRes.generatorMetadata : [];

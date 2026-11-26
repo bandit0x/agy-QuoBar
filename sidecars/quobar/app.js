@@ -339,14 +339,19 @@
     fill.classList.toggle('is-crit', pct >= 90);
 
     const statusStrip = document.getElementById('ctx-status-strip');
+    const warnBudgetLeft = Math.max(0, Math.round((ctx.limitTokens || 0) * 0.75) - (ctx.usedTokens || 0));
     const compNote = comp.count > 0
       ? `已压缩 ${comp.count} 次${comp.lastSavedTokens > 0 ? ` · 省 ${fmtTokens(comp.lastSavedTokens)}` : ''}`
-      : (comp.thresholdState === 'crit' ? '⚠ 接近上下文上限' : comp.thresholdState === 'warn' ? '⚡ 上下文占用偏高' : '');
+      : (comp.thresholdState === 'crit'
+          ? '⚠ 临近自动压缩'
+          : comp.thresholdState === 'warn'
+            ? '⚡ 占用偏高 (>75%)'
+            : `未压缩 · 距预警 ${fmtTokens(warnBudgetLeft)}`);
     const burn = snap?.burnRate || {};
-    const burnNote = burn.estTurnsLeft ? `按当前速率约余 ~${burn.estTurnsLeft} 轮` : '';
-    if (compNote || burnNote) {
+    const burnNote = burn.estTurnsLeft ? `速率约余 ~${burn.estTurnsLeft} 轮` : '';
+    if (ctx.usedTokens > 0 || comp.count > 0) {
       statusStrip.classList.remove('hidden');
-      document.getElementById('ctx-compaction-note').textContent = compNote || '上下文平稳';
+      document.getElementById('ctx-compaction-note').textContent = compNote;
       document.getElementById('ctx-burn-note').textContent = burnNote;
     } else {
       statusStrip.classList.add('hidden');
@@ -379,19 +384,22 @@
     const drw = snap?.drawer || {};
     const anat = snap?.anatomy || {};
     const skills = snap?.skills || [];
+
+    const anatRows = [
+      ['系统提示', anat.systemPct || 0, anat.systemTokens || 0, 'seg-violet'],
+      ['工具定义', anat.toolDefPct || 0, anat.toolDefTokens || 0, 'seg-gold'],
+      ['文件/Skill', anat.fileSkillPct || 0, anat.fileSkillTokens || 0, 'seg-jade'],
+      ['历史对话', anat.historyPct || 0, anat.historyTokens || 0, 'seg-aqua'],
+    ];
+    document.getElementById('ctx-anatomy-list').innerHTML = anatRows
+      .map(([lbl, p, tok, cls]) => `<div class="anat-row"><span>${lbl}</span><div class="anat-bar"><span class="${cls}" style="width:${p}%"></span></div><span class="anat-val">${fmtTokens(tok)}</span></div>`)
+      .join('');
+    document.getElementById('ctx-skill-count').textContent = `${skills.length} Skill`;
+    document.getElementById('ctx-skill-row').innerHTML = skills.length
+      ? skills.map((s) => `<span class="skill-chip">${s.name}${s.count > 1 ? ` ×${s.count}` : ''}</span>`).join('')
+      : '<span class="skill-empty">本会话暂未触发 Skill（读入 SKILL.md 时自动捕获）</span>';
+
     const blocks = [];
-    if (ctx.usedTokens > 0) {
-      const anatRows = [
-        ['系统提示', anat.systemPct || 0, anat.systemTokens || 0, 'seg-violet'],
-        ['工具定义', anat.toolDefPct || 0, anat.toolDefTokens || 0, 'seg-gold'],
-        ['文件/Skill', anat.fileSkillPct || 0, anat.fileSkillTokens || 0, 'seg-jade'],
-        ['历史对话', anat.historyPct || 0, anat.historyTokens || 0, 'seg-aqua'],
-      ];
-      blocks.push(`<div><div class="ctx-more-group-title">上下文解剖台</div><div class="anat-list">${anatRows.map(([lbl, p, tok, cls]) => `<div class="anat-row"><span>${lbl}</span><div class="anat-bar"><span class="${cls}" style="width:${p}%"></span></div><span class="anat-val">${fmtTokens(tok)}</span></div>`).join('')}</div></div>`);
-    }
-    if (skills.length) {
-      blocks.push(`<div><div class="ctx-more-group-title">已触发 Skills</div><div class="ctx-more-list">${skills.map((s) => `<span class="skill-chip">${s.name}${s.count > 1 ? ` ×${s.count}` : ''}</span>`).join('')}</div></div>`);
-    }
     if (drw.recentSteps?.length) {
       blocks.push(`<div><div class="ctx-more-group-title">执行轨迹</div><div class="ctx-more-list">${drw.recentSteps.map((s) => `<span class="ctx-more-chip">${s.type}</span>`).join('')}</div></div>`);
     }
