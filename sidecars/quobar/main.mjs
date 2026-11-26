@@ -12,10 +12,21 @@ const BRIDGE_PORT = 47621;
 const STATIC = {
   '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
   '/app.js': ['app.js', 'application/javascript; charset=utf-8'],
-  '/optical-shell.js': ['optical-shell.js', 'application/javascript; charset=utf-8'],
-  '/fluid-physics.js': ['fluid-physics.js', 'application/javascript; charset=utf-8'],
-  '/gemini-glass.js': ['gemini-glass.js', 'application/javascript; charset=utf-8'],
-  '/gemini-glass.webp': ['gemini-glass.webp', 'image/webp'],
+  '/gemini-fluid-physics.js': ['gemini-fluid-physics.js', 'application/javascript; charset=utf-8'],
+  '/twin-glass.js': ['twin-glass.js', 'application/javascript; charset=utf-8'],
+  '/twin-glass-standard.webp': ['twin-glass-standard.webp', 'image/webp'],
+  '/twin-glass-narrow.webp': ['twin-glass-narrow.webp', 'image/webp'],
+  '/twin-glass-cavity.webp': ['twin-glass-cavity.webp', 'image/webp'],
+  '/twin-glass-reflections.webp': ['twin-glass-reflections.webp', 'image/webp'],
+  '/twin-glass-waterline.webp': ['twin-glass-waterline.webp', 'image/webp'],
+  '/twin-glass-shell.webp': ['twin-glass-shell.webp', 'image/webp'],
+  '/twin-glass-housing.webp': ['twin-glass-housing.webp', 'image/webp'],
+  '/twin-glass-footer.webp': ['twin-glass-footer.webp', 'image/webp'],
+  '/twin-glass-steel.webp': ['twin-glass-steel.webp', 'image/webp'],
+  '/twin-glass-steel-narrow.webp': ['twin-glass-steel-narrow.webp', 'image/webp'],
+  '/twin-glass-label-panel.webp': ['twin-glass-label-panel.webp', 'image/webp'],
+  '/twin-glass-plaque.webp': ['twin-glass-plaque.webp', 'image/webp'],
+  '/twin-glass-plaque-narrow.webp': ['twin-glass-plaque-narrow.webp', 'image/webp'],
 };
 
 const probeService = new QuotaProbeService();

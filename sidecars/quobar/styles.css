@@ -7,7 +7,6 @@
   --qb-muted: #8b9bb0;
   --qb-accent: #50d8ff;
   --qb-warn: #f8d697;
-  --qb-err: #ff9c8a;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
 }
 
@@ -20,7 +19,6 @@
     --qb-muted: #5a687a;
     --qb-accent: #0969da;
     --qb-warn: #9a6700;
-    --qb-err: #cf222e;
   }
 }
 
@@ -40,141 +38,104 @@ html, body {
 .quobar-root {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px;
   align-items: center;
+  gap: 10px;
+  padding: 12px 8px;
 }
 
-.stage-wrap {
-  width: 100%;
-  display: flex;
-  justify-content: center;
-}
-
-.qd-scaler {
+/* 1:1 QuoDex GeminiQuotaSurface.css */
+.gemini-twin-surface {
   position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   width: 300px;
   height: 130px;
   flex: none;
-}
-
-.qd-double {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 200%;
-  height: 200%;
-  transform: scale(0.5);
-  transform-origin: top left;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  text-align: left;
+  color: #f1e5cf;
+  font-family: "Segoe UI Variable", -apple-system, "SF Pro Text", "Microsoft YaHei UI", sans-serif;
+  text-rendering: auto;
+  -webkit-font-smoothing: auto;
+  border-radius: 17px;
+  --twin-alpha: 1;
+  background:
+    repeating-linear-gradient(0deg, #ffffff03 0 1px, #00000003 1px 2px, transparent 2px 4px),
+    linear-gradient(122deg, rgb(35 41 43 / var(--twin-alpha)), rgb(22 27 29 / var(--twin-alpha)) 28%, rgb(23 28 30 / var(--twin-alpha)) 62%, rgb(38 43 45 / var(--twin-alpha)));
+  box-shadow: inset 0 0 0 1px #68757a, inset 0 2px 0 #c2cccb96, inset 0 -2px 2px #7c8d93a3, 0 4px 7px #132a3633;
+  cursor: grab;
   user-select: none;
   touch-action: none;
-  cursor: grab;
 }
 
-.qd-double.is-dragging { cursor: grabbing; }
+.gemini-twin-surface.is-dragging { cursor: grabbing; }
 
-.glass-shell {
+.gemini-twin-surface--narrow {
+  width: 260px;
+  height: 48px;
+  border-radius: 12px;
+}
+
+.gemini-twin-surface--narrow::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 38px;
+  z-index: -1;
+  content: "";
+  background: url("/twin-glass-label-panel.webp") left / 100% 100% no-repeat;
+  opacity: var(--twin-alpha);
+  pointer-events: none;
+}
+
+.gemini-twin-surface:not(.gemini-twin-surface--narrow)::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  content: "";
+  background: url("/twin-glass-shell.webp") center / 100% 100% no-repeat;
+  opacity: var(--twin-alpha);
+  pointer-events: none;
+}
+
+.gemini-twin-surface:not(.gemini-twin-surface--narrow)::after {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  content: "";
+  background: url("/twin-glass-housing.webp") center / 100% 100% no-repeat;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 88px, transparent 88px, transparent 124px, #000 124px, #000 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 88px, transparent 88px, transparent 124px, #000 124px, #000 100%);
+  opacity: var(--twin-alpha);
+  pointer-events: none;
+}
+
+/* 1:1 QuoDex GeminiTwinChambers.css */
+.gemini-twin {
   position: relative;
+  display: block;
+  flex: none;
   width: 100%;
-  height: 100%;
-  overflow: hidden;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) 36px;
   isolation: isolate;
-  border-radius: 34px;
-  background: rgba(2, 10, 18, 0.36);
-  box-shadow:
-    0 10px 24px rgba(0, 3, 8, 0.54),
-    inset 0 1px 0 rgba(205, 243, 255, 0.62),
-    inset 0 4px 8px rgba(186, 237, 255, 0.42),
-    inset 0 -3px 5px rgba(153, 232, 255, 0.28),
-    inset 0 -10px 18px rgba(0, 5, 13, 0.82),
-    inset 6px 0 12px rgba(56, 187, 240, 0.22),
-    inset -6px 0 12px rgba(81, 228, 198, 0.19);
+  box-sizing: border-box;
+  color: #fff0d3;
+  font-family: "Segoe UI", -apple-system, "SF Pro Text", "Microsoft YaHei UI", sans-serif;
 }
 
-.glass-shell--collapsed {
-  display: block;
-  border-radius: 28px;
-}
-
-.optical-shell-canvas {
+.gemini-twin .twin-instruments { display: grid; width: 100%; height: 100%; box-sizing: border-box; }
+.gemini-twin .twin-value { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gemini-twin .twin-old { margin-left: 2px; font: 500 8px/1 "Segoe UI", "Microsoft YaHei UI", sans-serif; color: #f3cf97; }
+.gemini-twin .twin-scale { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; pointer-events: none; }
+.gemini-twin .twin-cavity {
   position: absolute;
-  z-index: 0;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
-.glass-shell::before {
-  content: "";
-  position: absolute;
-  z-index: 11;
-  inset: 0;
-  pointer-events: none;
-  padding: 7px;
-  border-radius: inherit;
-  background: linear-gradient(
-    128deg,
-    rgba(255, 255, 255, 0.82),
-    rgba(53, 201, 255, 0.58) 14%,
-    rgba(231, 250, 255, 0.3) 37%,
-    rgba(36, 76, 101, 0.18) 56%,
-    rgba(75, 239, 207, 0.52) 84%,
-    rgba(255, 255, 255, 0.78)
-  );
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  filter: blur(0.2px);
-  opacity: 0.18;
-}
-
-.glass-shell::after {
-  content: "";
-  position: absolute;
-  z-index: 10;
-  inset: 8px;
-  pointer-events: none;
-  border: 1px solid rgba(213, 244, 255, 0.5);
-  border-radius: 27px;
-  box-shadow:
-    0 0 0 1px rgba(0, 5, 12, 0.78),
-    0 0 14px rgba(95, 214, 255, 0.18),
-    inset 0 15px 22px rgba(210, 246, 255, 0.13),
-    inset 0 -16px 23px rgba(0, 2, 8, 0.68),
-    inset 10px 0 18px rgba(78, 193, 235, 0.13),
-    inset -10px 0 18px rgba(85, 221, 195, 0.11);
-  opacity: 0.26;
-}
-
-.glass-shell--collapsed::after { border-radius: 23px; }
-
-.gemini-chambers {
-  position: relative;
-  z-index: 5;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  padding: 12px 13px 2px;
-  gap: 4px;
-}
-
-.gemini-chambers--collapsed {
-  height: 100%;
-  padding: 7px 10px;
-}
-
-.gemini-chamber {
-  position: relative;
   overflow: hidden;
-  border-radius: 16% / 16%;
-  background: #071e2b;
-  box-shadow: 0 2px 4px #010611;
+  background: radial-gradient(ellipse at 36% 10%, #303940, #141a21 57%, #222b38);
 }
-
-.gemini-chamber canvas {
+.gemini-twin .twin-cavity canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -182,132 +143,240 @@ html, body {
   border-radius: inherit;
   display: block;
 }
-
-.gemini-readout {
+.gemini-twin .twin-cavity::after {
   position: absolute;
   inset: 0;
-  z-index: 5;
-  font-synthesis: none;
+  content: "";
+  border-radius: inherit;
   pointer-events: none;
 }
 
-.gemini-readout__legend {
-  position: absolute;
-  top: 19%;
-  left: 11%;
-  right: 6%;
-  min-height: 29px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-end;
-  gap: 1px;
-  white-space: nowrap;
-  color: #eddbbf;
-  font: 600 17px/.94 Georgia, serif;
-  letter-spacing: 0.01em;
-  text-shadow: 0 2px 3px #201729, 0 0 3px #0a1522;
-}
-
-.gemini-readout__source {
-  color: #d2b894;
-  font: 600 12px/1 -apple-system, "SF Pro Text", sans-serif;
-  letter-spacing: 0.15em;
-}
-
-.gemini-readout__value {
-  position: absolute;
-  top: 54%;
-  right: 14%;
-  display: flex;
-  align-items: baseline;
-  gap: 2px;
-  white-space: nowrap;
-  color: #ecd3af;
-  font: italic 30px/1 Georgia, serif;
-  font-variant-numeric: lining-nums tabular-nums;
-  text-shadow: 0 -1px 0 #fff2ce, 0 2px 1px #503338, 0 2px 4px #090b17;
-}
-
-.gemini-chamber[data-stale="true"] .gemini-readout__value {
-  text-decoration: underline dotted #d7ae77;
-  text-underline-offset: 4px;
-}
-
-.gemini-readout__unit {
-  align-self: flex-start;
-  margin-top: 4px;
-  font: normal 16px/1 Georgia, serif;
-}
-
-.gemini-chambers--collapsed .gemini-readout__legend {
-  top: 9%;
-  left: 7%;
-  right: 5%;
-  min-height: 0;
-  flex-direction: row;
-  align-items: baseline;
-  justify-content: flex-start;
-  gap: 4px;
-  font-size: 15px;
-}
-
-.gemini-chambers--collapsed .gemini-readout__source {
-  font-size: 11px;
-  letter-spacing: 0.08em;
-}
-
-.gemini-chambers--collapsed .gemini-readout__value {
-  top: auto;
-  right: 9%;
-  bottom: 8%;
-  font-size: 25px;
-}
-
-.gemini-chambers--collapsed .gemini-readout__unit {
-  font-size: 13px;
-  margin-top: 2px;
-}
-
-.gemini-live-footer {
+.gemini-twin--standard { height: 109px; }
+.gemini-twin--standard .twin-instruments { padding: 4px 7px 5px; grid-template-rows: minmax(0, 1fr) 20px; gap: 4px; }
+.gemini-twin--standard .twin-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; min-height: 0; }
+.gemini-twin--standard .twin-dial {
   position: relative;
-  z-index: 6;
-  display: flex;
+  display: block;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 49% / 46%;
+  background: radial-gradient(ellipse at center, #101928 54%, transparent 56%),
+    repeating-radial-gradient(ellipse at center, #ffffff08 0 .45px, #00000009 .6px .9px, transparent 1px 1.55px),
+    conic-gradient(from 175deg, #26272a, #888784 17%, #444548 29%, #e1e1de 40%, #696b6e 49%, #323538 58%, #b4b5b2 70%, #686967 78%, #343636 86%, #292b2d);
+  box-shadow: inset 0 1px 1px #f4f8f4aa, inset 0 -1px 2px #8d9caf88, 0 1px 2px #050911;
+}
+.gemini-twin--standard .twin-dial::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: url("/twin-glass-steel.webp") left center / 200% 100% no-repeat;
+  pointer-events: none;
+}
+.gemini-twin--standard .twin-dial[data-pool="partner"]::before { background-position: right center; }
+.gemini-twin--standard .twin-cavity {
+  inset: 8% 5.25% 1%;
+  border-radius: 50% / 49%;
+  box-shadow: 0 0 0 1px #121719, 0 0 0 2px #9aa7b338;
+}
+.gemini-twin--standard .twin-dial[data-pool="partner"] .twin-cavity { inset-inline: 4.25%; }
+.gemini-twin--standard .twin-cavity::after { box-shadow: inset 0 1px 2px #020914a0; }
+.gemini-twin--standard .twin-rail { stroke: #17170e; stroke-width: 3.2; }
+.gemini-twin--standard .twin-scale { transform: translateY(-1px); }
+.gemini-twin--standard .twin-dial[data-pool="partner"] .twin-scale { transform: translate(-1px, -1px); }
+.gemini-twin--standard .twin-fill { stroke: #efb75e; stroke-width: 2.3; }
+.gemini-twin--standard .twin-ticks { stroke: #f0d3a48c; stroke-width: .68; }
+.gemini-twin--standard .twin-marker { stroke: #fff6d5; stroke-width: 2.7; stroke-linecap: round; filter: drop-shadow(0 0 1px #23180b); }
+.gemini-twin--standard .twin-pointer-pill { fill: rgba(11, 16, 24, 0.84); stroke: rgba(239, 183, 94, 0.62); stroke-width: 0.7; }
+.gemini-twin--standard .twin-pointer-value { fill: #ffedc4; font: 700 8.2px/1 "Segoe UI", "Microsoft YaHei UI", sans-serif; font-variant-numeric: tabular-nums; }
+.gemini-twin--standard .twin-dial > :is(.twin-source, .twin-five) {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px #090e1b, 0 0 3px #090e1b;
+}
+.gemini-twin--standard .twin-dial .twin-source {
+  top: 25px;
+  color: #f1e8d8;
+  font: 600 10.5px/1.1 Georgia, "Segoe UI", serif;
+  text-shadow: 0 1px 2px #08111a, 0 0 3px #08111a;
+}
+.gemini-twin--standard .twin-dial[data-pool="gemini"] .twin-source { margin-left: -1px; }
+.gemini-twin--standard :is(.twin-five, .twin-week) { display: inline-flex; align-items: baseline; gap: 4px; }
+.gemini-twin--standard .twin-dial > .twin-five { top: 43px; margin-left: 2px; text-shadow: 0 1px 2px #07101a, 0 0 3px #07101a; }
+.gemini-twin--standard .twin-five .twin-value { font: italic 21.5px/1 Georgia, serif; color: #f8eddd; font-variant-numeric: lining-nums tabular-nums; }
+.gemini-twin--standard .twin-key { color: #e2e9ec; font: 500 8.5px/1 "Segoe UI", "Microsoft YaHei UI", sans-serif; white-space: nowrap; }
+.gemini-twin--standard .twin-week .twin-key { color: #edcd91; }
+.gemini-twin--standard .twin-plaque {
+  display: grid;
   align-items: center;
+  grid-template-columns: max-content 1fr 1fr;
+  gap: 7px;
+  width: 96%;
+  margin: 0 auto;
+  padding: 0 9px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: #282e30 url("/twin-glass-plaque.webp") center / 100% 100% no-repeat;
+  box-shadow: 0 1px 2px #040810;
+  white-space: nowrap;
+}
+.gemini-twin--standard .twin-plaque .twin-source { color: #f0dfc7; font: 600 10.5px/1 Georgia, serif; }
+.gemini-twin--standard .twin-plaque > * { transform: translateY(1px); }
+.gemini-twin--standard .twin-plaque > span { justify-content: flex-end; }
+.gemini-twin--standard .twin-plaque .twin-value { color: #e9d7c4; font: italic 12.5px/1 Georgia, serif; font-variant-numeric: lining-nums tabular-nums; }
+.gemini-twin--standard .twin-plaque .twin-week .twin-value { color: #d8b581; }
+
+/* Narrow 48px layout */
+.gemini-twin--narrow { height: 48px; }
+.gemini-twin--narrow .twin-instruments {
+  padding: 1px 4px;
+  gap: 1px;
+  color: #f7eddc;
+  text-align: center;
+  grid-template-columns: 33px minmax(0, 1fr) minmax(0, 1fr) minmax(0, .83fr);
+}
+.gemini-twin--narrow .twin-instruments > span {
+  display: grid;
+  grid-template-rows: 10px 16px 16px;
+  align-content: end;
+  padding-bottom: 1px;
+  position: relative;
+  min-width: 0;
+  isolation: isolate;
+}
+.gemini-twin--narrow .twin-periods {
+  padding-right: 2px;
+  text-align: right;
+  color: #edf3f7;
+  font: 600 9px/16px "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  white-space: nowrap;
+}
+.gemini-twin--narrow .twin-periods > :first-child { grid-row: 2; position: relative; top: -3px; left: -1px; color: #efc88d; }
+.gemini-twin--narrow .twin-periods > :last-child { grid-row: 3; position: relative; top: -4px; left: -1px; }
+.gemini-twin--narrow .twin-dial {
+  border-radius: 13% 13% 42% 42% / 26% 26% 36% 36%;
+  background: conic-gradient(from 156deg, #243443, #a0aeb5 15%, #344958 29%, #b6c2c7 43%, #566b78 52%, #243442 70%, #768b95 81%, #222f40);
+  box-shadow: inset 0 .8px #c4d6dfa6, inset 0 -1px #5e708a99, 0 1px 2px #040c16;
+}
+.gemini-twin--narrow .twin-dial::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  content: "";
+  background: url("/twin-glass-steel-narrow.webp") left center / 200% 100% no-repeat;
+  pointer-events: none;
+}
+.gemini-twin--narrow .twin-dial[data-pool="partner"]::before { background-position: right center; }
+.gemini-twin--narrow .twin-cavity {
+  inset: 2px 3px;
+  z-index: -1;
+  border-radius: 12% 12% 39% 39% / 22% 22% 34% 34%;
+  background: #142539;
+  box-shadow: 0 0 0 1px #151d2c;
+}
+.gemini-twin--narrow .twin-cavity::after {
+  background: radial-gradient(ellipse 65% 85% at 50% 54%, #06111c44 25%, #09142233 58%, #0e1a2d00 88%);
+  box-shadow: inset 0 1px 2px #060c1a;
+}
+.gemini-twin--narrow .twin-scale { z-index: -1; transform: translateY(1px); }
+.gemini-twin--narrow .twin-dial[data-pool="partner"] .twin-scale { transform: translate(1px, 1px); }
+.gemini-twin--narrow .twin-rail { stroke: #cfa160; stroke-width: 1.1; opacity: .9; }
+.gemini-twin--narrow .twin-fill { stroke: #efb85c; stroke-width: 1.5; }
+.gemini-twin--narrow .twin-marker { stroke: #fff0b8; stroke-width: 2.6; stroke-linecap: round; }
+.gemini-twin--narrow .twin-source {
+  position: relative;
+  align-self: center;
+  white-space: nowrap;
+  font: 650 9px/11px "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  color: #eddbc5;
+  text-shadow: 0 1px 2px #071222, 0 0 2px #071222;
+}
+.gemini-twin--narrow .twin-dial[data-pool="gemini"] .twin-source { left: -3px; }
+.gemini-twin--narrow :is(.twin-five, .twin-week) {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  color: #f6ecdf;
+  text-shadow: 0 1px 2px #07101e, 0 0 3px #07101e;
+}
+.gemini-twin--narrow .twin-week { top: 2px; left: 1px; color: #efc88d; }
+.gemini-twin--narrow .twin-plaque .twin-week { top: 0; color: #e8bd7d; }
+.gemini-twin--narrow .twin-five { top: -3px; left: 1px; }
+.gemini-twin--narrow .twin-value {
+  color: inherit;
+  font: 600 13px/16px "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.gemini-twin--narrow .twin-old { color: #ffe7b8; font: 550 8px/1 "Microsoft YaHei UI", sans-serif; vertical-align: 1px; }
+.gemini-twin--narrow .twin-plaque {
+  border-radius: 3px 7px 7px 3px;
+  background: #202629 url("/twin-glass-plaque-narrow.webp") center / 100% 100% no-repeat;
+}
+.gemini-twin--narrow .twin-plaque .twin-source { color: #f1e5cd; }
+
+/* Footer */
+.gemini-twin-footer {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
   justify-content: space-between;
-  padding: 0 12px;
-  margin: 0 8px 4px;
-  font-size: 17px;
-  color: #cbe2ee;
+  align-items: center;
+  gap: 5px;
+  min-height: 21px;
+  padding: 0 12px 2px;
+  box-shadow: inset 0 1px #aabdc41c;
 }
-
-.gemini-live-footer b {
-  color: #dbc9f4;
-  letter-spacing: 0.12em;
-  font-weight: 700;
+.gemini-twin-footer::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  content: "";
+  background: url("/twin-glass-footer.webp") center / 100% 100% no-repeat;
+  opacity: var(--twin-alpha);
+  pointer-events: none;
 }
-
-.gemini-live-footer button {
-  color: #e5d9f8;
+.gemini-twin-footer button {
   border: 0;
-  padding: 3px 6px;
+  padding: 0 3px;
+  font-size: 9px;
+  line-height: 17px;
+  color: #d9e0de;
   background: transparent;
-  font-weight: 550;
-  font-size: 17px;
+  white-space: nowrap;
   cursor: pointer;
 }
+.gemini-twin-footer button:hover { text-decoration: underline; }
+.gemini-twin-footer button:disabled { opacity: .72; cursor: wait; }
+.gemini-twin-footer b {
+  font: 650 8px/1 "Segoe UI", sans-serif;
+  letter-spacing: .14em;
+  color: #e5d4b9;
+}
+.gemini-twin-footer [role="status"] {
+  min-width: 0;
+  text-align: center;
+  color: #d9e8e5;
+  font: 500 8px/16px "Microsoft YaHei UI", sans-serif;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gemini-twin-footer [data-tone="warning"] { color: #f8d697; }
+.gemini-twin-footer [data-tone="error"] { color: #ffbfa9; }
 
-.gemini-live-footer button:hover:not(:disabled) { text-decoration: underline; }
-.gemini-live-footer button:disabled { opacity: 0.55; cursor: wait; }
-
+/* Sub-panel below Twin Surface */
 .sub-panel {
   width: 100%;
-  max-width: 340px;
+  max-width: 320px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-
 .sub-panel.hidden { display: none; }
 
 .diag-banner {
@@ -321,7 +390,6 @@ html, body {
   background: var(--qb-card);
   font-size: 12px;
 }
-
 .diag-banner.hidden { display: none; }
 
 .diag-btn {
@@ -342,6 +410,7 @@ html, body {
   background: var(--qb-card);
   padding: 6px 10px;
 }
+.detail-card.hidden { display: none; }
 
 .detail-table {
   width: 100%;
@@ -349,30 +418,14 @@ html, body {
   text-align: left;
   font-variant-numeric: tabular-nums;
 }
-
-.detail-table th,
-.detail-table td {
+.detail-table th, .detail-table td {
   padding: 5px 4px;
   border-bottom: 1px solid var(--qb-border);
 }
-
-.detail-table tr:last-child th,
-.detail-table tr:last-child td { border-bottom: 0; }
-
-.detail-table th {
-  font-weight: 500;
-  color: var(--qb-muted);
-}
-
-.detail-table tbody th {
-  color: var(--qb-text);
-  font-weight: 600;
-}
-
-.detail-table td:last-child,
-.detail-table th:last-child {
-  text-align: right;
-}
+.detail-table tr:last-child th, .detail-table tr:last-child td { border-bottom: 0; }
+.detail-table th { font-weight: 500; color: var(--qb-muted); }
+.detail-table tbody th { color: var(--qb-text); font-weight: 600; }
+.detail-table td:last-child, .detail-table th:last-child { text-align: right; }
 
 .meta-row {
   display: flex;
@@ -390,7 +443,6 @@ html, body {
   color: var(--qb-muted);
   line-height: 1.5;
 }
-
 .bridge-guide.hidden { display: none; }
 .bridge-guide code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;

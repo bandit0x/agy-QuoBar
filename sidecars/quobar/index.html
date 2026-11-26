@@ -9,41 +9,15 @@
 </head>
 <body>
   <main class="quobar-root">
-    <div class="stage-wrap">
-      <div id="qd-scaler" class="qd-scaler">
-        <div id="qd-double" class="qd-double">
-          <div id="glass-shell" class="glass-shell">
-            <canvas id="optical-shell" class="optical-shell-canvas" aria-hidden="true"></canvas>
-            <div id="chambers" class="gemini-chambers">
-              <div class="gemini-chamber" data-idx="0" data-pool="web">
-                <canvas data-idx="0" aria-hidden="true"></canvas>
-                <div class="gemini-readout">
-                  <div class="gemini-readout__legend"><span>WEB</span></div>
-                  <div class="gemini-readout__value"><span class="val-num">—</span><span class="gemini-readout__unit" style="display:none">%</span></div>
-                </div>
-              </div>
-              <div class="gemini-chamber" data-idx="1" data-pool="gemini">
-                <canvas data-idx="1" aria-hidden="true"></canvas>
-                <div class="gemini-readout">
-                  <div class="gemini-readout__legend"><span class="gemini-readout__source">AG</span><span>GEMINI</span></div>
-                  <div class="gemini-readout__value"><span class="val-num">—</span><span class="gemini-readout__unit" style="display:none">%</span></div>
-                </div>
-              </div>
-              <div class="gemini-chamber" data-idx="2" data-pool="partner">
-                <canvas data-idx="2" aria-hidden="true"></canvas>
-                <div class="gemini-readout">
-                  <div class="gemini-readout__legend"><span class="gemini-readout__source">AG</span><span>CLAUDE/GPT</span></div>
-                  <div class="gemini-readout__value"><span class="val-num">—</span><span class="gemini-readout__unit" style="display:none">%</span></div>
-                </div>
-              </div>
-            </div>
-            <footer id="shell-footer" class="gemini-live-footer">
-              <span><b>GEMINI</b> · <span id="footer-status">读取中…</span></span>
-              <button id="footer-refresh" type="button">刷新</button>
-            </footer>
-          </div>
-        </div>
+    <div id="twin-surface" class="gemini-twin-surface">
+      <div id="twin-root" class="gemini-twin gemini-twin--standard">
+        <div id="twin-instruments" class="twin-instruments"></div>
       </div>
+      <footer id="twin-footer" class="gemini-twin-footer">
+        <button id="btn-details" type="button"><b>GEMINI</b> · 详情</button>
+        <span id="footer-status" role="status">读取中…</span>
+        <button id="btn-refresh" type="button">刷新</button>
+      </footer>
     </div>
 
     <section id="sub-panel" class="sub-panel">
@@ -52,7 +26,7 @@
         <button id="btn-connect-web" class="diag-btn" type="button">打开网页同步</button>
       </div>
 
-      <div class="detail-card">
+      <div id="detail-card" class="detail-card">
         <table class="detail-table" aria-label="Google AI 额度明细">
           <thead>
             <tr>
@@ -72,13 +46,13 @@
       </div>
 
       <div id="bridge-guide" class="bridge-guide hidden">
-        在 Chrome 加载 <code>QuoBar/extension</code> 扩展后，打开 <code>gemini.google.com/usage</code> 即自动推送到本机 <code>127.0.0.1:47621</code>（零 Keychain、零后台抓取）。
+        在 Chrome <code>chrome://extensions</code> 加载 <code>QuoBar/extension</code>，然后在 <code>gemini.google.com</code> 打开「设置 → 用量限额」即自动同步至本机 <code>127.0.0.1:47621</code>。
       </div>
     </section>
   </main>
-  <script src="/optical-shell.js"></script>
-  <script src="/fluid-physics.js"></script>
-  <script src="/gemini-glass.js"></script>
+
+  <script src="/gemini-fluid-physics.js"></script>
+  <script src="/twin-glass.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>
