@@ -1,11 +1,11 @@
 (function () {
   const atlases = {
-    standard: '/twin-glass-standard.webp',
-    narrow: '/twin-glass-narrow.webp',
+    standard: 'twin-glass-standard.webp',
+    narrow: 'twin-glass-narrow.webp',
   };
-  const reflectionAtlas = '/twin-glass-reflections.webp';
-  const waterlineAtlas = '/twin-glass-waterline.webp';
-  const cavityAtlas = '/twin-glass-cavity.webp';
+  const reflectionAtlas = 'twin-glass-reflections.webp';
+  const waterlineAtlas = 'twin-glass-waterline.webp';
+  const cavityAtlas = 'twin-glass-cavity.webp';
 
   const textures = {};
   const loadedTextures = {};
