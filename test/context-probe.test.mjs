@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   parseDurationSeconds,
   extractUsageFromGeneratorMeta,
+  extractSkillNamesFromText,
   resolveModelLimit,
   buildContextSnapshot,
 } from '../sidecars/quobar/context-probe.mjs';
@@ -90,4 +91,35 @@ test('buildContextSnapshot aggregates context occupancy, breakdown, speed and tr
   assert.deepEqual(snap.trend.totals, [35000, 68400]);
   assert.deepEqual(snap.trend.deltas, [35000, 33400]);
   assert.deepEqual(snap.drawer.commandEvents, ['npm test']);
+});
+
+test('extractSkillNamesFromText and buildContextSnapshot detect skills, compaction and anatomy', () => {
+  assert.deepEqual(
+    extractSkillNamesFromText('/Users/Admin/.agents/skills/taste-skill/SKILL.md and context-viewer/SKILL.md'),
+    ['taste-skill', 'context-viewer']
+  );
+
+  const snap = buildContextSnapshot({
+    connected: true,
+    conversations: [{ id: '22222222-2222-2222-2222-222222222222', title: '压缩与Skill测试', mtimeMs: 2000 }],
+    selectedId: '22222222-2222-2222-2222-222222222222',
+    generatorMetadata: [
+      { chatModel: { modelDisplayName: 'Claude Sonnet 4', usage: { inputTokens: 40000, cacheReadTokens: 120000, outputTokens: 1000 } } },
+      { chatModel: { modelDisplayName: 'Claude Sonnet 4', usage: { inputTokens: 10000, cacheReadTokens: 50000, outputTokens: 1000 } } },
+      { chatModel: { modelDisplayName: 'Claude Sonnet 4', usage: { inputTokens: 20000, cacheReadTokens: 136000, outputTokens: 1200 } } },
+    ],
+    steps: [
+      { type: 'CORTEX_STEP_TYPE_CHECKPOINT', status: 'CORTEX_STEP_STATUS_DONE' },
+      { type: 'CORTEX_STEP_TYPE_VIEW_FILE', metadata: { filePath: '/Users/Admin/.agents/skills/impeccable/SKILL.md', byteLength: 8000 } },
+      { type: 'CORTEX_STEP_TYPE_VIEW_FILE', metadata: { filePath: '/Users/Admin/.agents/skills/impeccable/SKILL.md', byteLength: 8000 } },
+    ],
+    modelConfigs: [{ label: 'Claude Sonnet 4', maxTokens: 200_000 }],
+  });
+
+  assert.equal(snap.compaction.count, 1);
+  assert.equal(snap.compaction.lastSavedTokens, 100_000);
+  assert.equal(snap.compaction.thresholdState, 'warn');
+  assert.equal(snap.compaction.warnLabel, '高占用');
+  assert.deepEqual(snap.skills, [{ name: 'impeccable', count: 2 }]);
+  assert.equal(snap.anatomy.systemPct + snap.anatomy.toolDefPct + snap.anatomy.fileSkillPct + snap.anatomy.historyPct, 100);
 });

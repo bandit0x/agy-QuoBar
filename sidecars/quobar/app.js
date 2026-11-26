@@ -123,9 +123,12 @@
     const dialHtml = (cfg, pool) => {
       const five = getReading(pool, 'fiveHour');
       const week = getReading(pool, 'weekly');
+      const w5Hint = pool?.windows?.find((w) => w.period === 'fiveHour')?.resetHint;
+      const w7Hint = pool?.windows?.find((w) => w.period === 'weekly')?.resetHint;
+      const tip = [w5Hint ? `5h 重置: ${w5Hint}` : null, w7Hint ? `周重置: ${w7Hint}` : null].filter(Boolean).join(' · ');
       const row = (label, r, cls) => `<span class="${cls}">${!narrow ? `<span class="twin-key">${label}</span>` : ''}${formatValueHtml(r)}</span>`;
       return `
-        <span class="twin-dial" data-pool="${cfg.key}">
+        <span class="twin-dial" data-pool="${cfg.key}" ${tip ? `title="${tip}"` : ''}>
           <span class="twin-cavity"><canvas data-dial="${cfg.key}" aria-hidden="true"></canvas></span>
           ${renderWeekScaleSvg(week, narrow)}
           <b class="twin-source">${cfg.name}</b>
@@ -162,12 +165,17 @@
     }
 
     const totalWindows = pools.reduce((n, p) => n + (p?.windows?.length || 0), 0);
+    const resetHints = pools
+      .slice(1)
+      .map((p) => p?.windows?.find((w) => w.period === 'fiveHour')?.resetHint)
+      .filter(Boolean);
+    const resetTag = resetHints[0] ? ` · 重置 ${resetHints[0]}` : '';
     const statusEl = document.getElementById('footer-status');
     if (totalWindows === 6) {
-      statusEl.textContent = '三仓已读取';
+      statusEl.textContent = `三仓已读${resetTag}`;
       statusEl.dataset.tone = '';
     } else if (totalWindows > 0) {
-      statusEl.textContent = `已读 ${totalWindows}/6`;
+      statusEl.textContent = `已读 ${totalWindows}/6${resetTag}`;
       statusEl.dataset.tone = 'warning';
     } else {
       statusEl.textContent = '等待读取';
@@ -280,10 +288,13 @@
 
   function renderContext(snap) {
     currentContext = snap;
+    const comp = snap?.compaction || {};
     const lamp = document.getElementById('ctx-ls-lamp');
     const lampText = document.getElementById('ctx-ls-status');
     lamp.classList.toggle('is-offline', !snap?.connected);
-    lampText.textContent = snap?.connected ? 'LS 直连' : (snap?.diagnostic?.code || '未连接');
+    lamp.classList.toggle('is-warn', Boolean(snap?.connected && comp.thresholdState === 'warn'));
+    lamp.classList.toggle('is-crit', Boolean(snap?.connected && comp.thresholdState === 'crit'));
+    lampText.textContent = snap?.connected ? (comp.warnLabel || 'LS 直连') : (snap?.diagnostic?.code || '未连接');
 
     const select = document.getElementById('ctx-conv-select');
     const convs = snap?.conversations || [];
@@ -312,8 +323,22 @@
     const fill = document.getElementById('ctx-tube-fill');
     const pct = clamp(ctx.usedPercent || 0, 0, 100);
     fill.style.width = `${pct}%`;
-    fill.classList.toggle('is-warn', pct >= 70 && pct < 90);
+    fill.classList.toggle('is-warn', pct >= 75 && pct < 90);
     fill.classList.toggle('is-crit', pct >= 90);
+
+    const statusStrip = document.getElementById('ctx-status-strip');
+    const compNote = comp.count > 0
+      ? `已压缩 ${comp.count} 次${comp.lastSavedTokens > 0 ? ` · 省 ${fmtTokens(comp.lastSavedTokens)}` : ''}`
+      : (comp.thresholdState === 'crit' ? '⚠ 接近上下文上限' : comp.thresholdState === 'warn' ? '⚡ 上下文占用偏高' : '');
+    const burn = snap?.burnRate || {};
+    const burnNote = burn.estTurnsLeft ? `按当前速率约余 ~${burn.estTurnsLeft} 轮` : '';
+    if (compNote || burnNote) {
+      statusStrip.classList.remove('hidden');
+      document.getElementById('ctx-compaction-note').textContent = compNote || '上下文平稳';
+      document.getElementById('ctx-burn-note').textContent = burnNote;
+    } else {
+      statusStrip.classList.add('hidden');
+    }
 
     renderSubtrack(ctx);
 
@@ -340,7 +365,21 @@
     renderTrend(snap?.trend);
 
     const drw = snap?.drawer || {};
+    const anat = snap?.anatomy || {};
+    const skills = snap?.skills || [];
     const blocks = [];
+    if (ctx.usedTokens > 0) {
+      const anatRows = [
+        ['系统提示', anat.systemPct || 0, anat.systemTokens || 0, 'seg-violet'],
+        ['工具定义', anat.toolDefPct || 0, anat.toolDefTokens || 0, 'seg-gold'],
+        ['文件/Skill', anat.fileSkillPct || 0, anat.fileSkillTokens || 0, 'seg-jade'],
+        ['历史对话', anat.historyPct || 0, anat.historyTokens || 0, 'seg-aqua'],
+      ];
+      blocks.push(`<div><div class="ctx-more-group-title">上下文解剖台</div><div class="anat-list">${anatRows.map(([lbl, p, tok, cls]) => `<div class="anat-row"><span>${lbl}</span><div class="anat-bar"><span class="${cls}" style="width:${p}%"></span></div><span class="anat-val">${fmtTokens(tok)}</span></div>`).join('')}</div></div>`);
+    }
+    if (skills.length) {
+      blocks.push(`<div><div class="ctx-more-group-title">已触发 Skills</div><div class="ctx-more-list">${skills.map((s) => `<span class="skill-chip">${s.name}${s.count > 1 ? ` ×${s.count}` : ''}</span>`).join('')}</div></div>`);
+    }
     if (drw.recentSteps?.length) {
       blocks.push(`<div><div class="ctx-more-group-title">执行轨迹</div><div class="ctx-more-list">${drw.recentSteps.map((s) => `<span class="ctx-more-chip">${s.type}</span>`).join('')}</div></div>`);
     }

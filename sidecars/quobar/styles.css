@@ -222,9 +222,33 @@ html, body {
   background: radial-gradient(circle at 35% 30%, #d8ffea, #3cd081 55%, #165e39 100%);
   box-shadow: 0 0 6px rgba(60, 208, 129, 0.85), inset 0 0 1px #fff;
 }
-.ctx-lamp.is-offline .ctx-lamp-gem {
+.ctx-lamp.is-offline .ctx-lamp-gem,
+.ctx-lamp.is-warn .ctx-lamp-gem {
   background: radial-gradient(circle at 35% 30%, #ffe6b3, #efb75e 55%, #7a4b12 100%);
   box-shadow: 0 0 6px rgba(239, 183, 94, 0.75);
+}
+.ctx-lamp.is-crit .ctx-lamp-gem {
+  background: radial-gradient(circle at 35% 30%, #ffd4ce, #f85149 55%, #821712 100%);
+  box-shadow: 0 0 7px rgba(248, 81, 73, 0.9);
+}
+.ctx-lamp.is-crit { color: #ffcdc8; }
+.ctx-lamp.is-warn { color: #ffe7b8; }
+
+.ctx-status-strip {
+  position: relative; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  margin-bottom: 6px; padding: 3px 7px; border-radius: 5px;
+  background: rgba(8, 14, 22, 0.65); border: 1px solid rgba(239, 183, 94, 0.22);
+  font-size: 8.5px; color: #d8c6a2; font-variant-numeric: tabular-nums;
+}
+
+.anat-list { display: flex; flex-direction: column; gap: 4px; }
+.anat-row { display: grid; grid-template-columns: 62px 1fr 44px; align-items: center; gap: 6px; font-size: 9px; color: #c4d2de; font-variant-numeric: tabular-nums; }
+.anat-bar { height: 5px; border-radius: 999px; background: rgba(7, 12, 18, 0.85); overflow: hidden; }
+.anat-bar span { display: block; height: 100%; border-radius: 999px; }
+.anat-val { text-align: right; color: #f6e7ce; font-weight: 600; }
+.skill-chip {
+  padding: 2px 6px; border-radius: 4px; font-size: 9px; font-weight: 600;
+  color: #a6f4cb; background: rgba(20, 48, 40, 0.72); border: 1px solid rgba(100, 200, 155, 0.42);
 }
 
 .ctx-conv-bar { display: flex; align-items: center; gap: 6px; }

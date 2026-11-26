@@ -39,6 +39,22 @@ function toNum(v) {
   return Number.isFinite(n) && n >= 0 ? n : 0;
 }
 
+function estimateTokensFromChars(chars) {
+  if (!Number.isFinite(chars) || chars <= 0) return 0;
+  return Math.round(chars / 3.6);
+}
+
+export function extractSkillNamesFromText(text) {
+  if (typeof text !== 'string' || !text) return [];
+  const found = [];
+  const re = /([A-Za-z0-9_.-]+)[\\/]SKILL\.md/gi;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    if (m[1]) found.push(m[1]);
+  }
+  return found;
+}
+
 export function extractUsageFromGeneratorMeta(meta) {
   if (!meta || typeof meta !== 'object') return null;
   const cm = meta.chatModel || {};
@@ -51,6 +67,14 @@ export function extractUsageFromGeneratorMeta(meta) {
   const model = String(cm.modelDisplayName || cm.model || cm.responseModel || cm.modelId || '').trim();
   const ttftSec = parseDurationSeconds(cm.timeToFirstToken ?? cm.ttft);
   const streamingSec = parseDurationSeconds(cm.streamingDuration ?? cm.totalDuration ?? cm.duration);
+
+  const sysText = Array.isArray(cm.promptSections) && cm.promptSections.length
+    ? cm.promptSections.map((p) => String(p?.content || '')).join('\n')
+    : String(cm.systemPrompt || '');
+  const toolsList = Array.isArray(cm.tools) ? cm.tools : [];
+  const toolsChars = toolsList.length ? JSON.stringify(toolsList).length : 0;
+  const timestampMs = cm.timestamp ? Date.parse(cm.timestamp) : (meta.timestamp ? Date.parse(meta.timestamp) : NaN);
+
   const hasAny = inputTokens > 0 || cacheReadTokens > 0 || cacheWriteTokens > 0 || outputTokens > 0 || Boolean(model);
   if (!hasAny) return null;
   return {
@@ -63,6 +87,10 @@ export function extractUsageFromGeneratorMeta(meta) {
     modelRaw: String(cm.model || cm.modelId || '').trim(),
     ttftSec,
     streamingSec,
+    systemChars: sysText.length,
+    toolsChars,
+    toolCount: toolsList.length,
+    timestampMs: Number.isFinite(timestampMs) ? timestampMs : null,
     stepIndices: Array.isArray(meta.stepIndices) ? meta.stepIndices : [],
   };
 }
@@ -85,7 +113,6 @@ export function resolveModelLimit(modelName, modelRaw, modelConfigs = []) {
 }
 
 export function estimateCostUsd({ inputTokens = 0, cacheReadTokens = 0, cacheWriteTokens = 0, outputTokens = 0 }) {
-  // Reference blended API rates ($ per 1M tokens)
   const inCost = (inputTokens / 1e6) * 1.25;
   const readCost = (cacheReadTokens / 1e6) * 0.125;
   const writeCost = (cacheWriteTokens / 1e6) * 1.56;
@@ -144,7 +171,6 @@ export function buildContextSnapshot({
   const title = activeConv?.title || '未命名会话';
   const model = latestCall?.model || '—';
 
-  // Latest context occupancy (single request context)
   const latestFresh = latestCall?.inputTokens ?? 0;
   const latestCacheRead = latestCall?.cacheReadTokens ?? 0;
   const latestCacheWrite = latestCall?.cacheWriteTokens ?? 0;
@@ -153,7 +179,7 @@ export function buildContextSnapshot({
   const remainingTokens = Math.max(0, limitTokens - usedTokens);
   const usedPercent = limitTokens > 0 ? Math.min(100, Math.round((usedTokens / limitTokens) * 1000) / 10) : 0;
 
-  // Cumulative session totals across generator calls
+  // Cumulative session totals, compaction drops & trend series
   let sumFresh = 0;
   let sumCacheRead = 0;
   let sumCacheWrite = 0;
@@ -161,6 +187,8 @@ export function buildContextSnapshot({
   let sumThinking = 0;
   let sumStreamSec = 0;
   let sumStreamOut = 0;
+  let compactionDropCount = 0;
+  let lastSavedTokens = 0;
   const totalsSeries = [];
   const deltasSeries = [];
 
@@ -176,7 +204,13 @@ export function buildContextSnapshot({
       sumStreamOut += c.outputTokens;
     }
     const callCtx = c.inputTokens + c.cacheReadTokens + c.cacheWriteTokens;
-    const prevCtx = i > 0 ? (parsedCalls[i - 1].inputTokens + parsedCalls[i - 1].cacheReadTokens + parsedCalls[i - 1].cacheWriteTokens) : 0;
+    const prevCtx = i > 0
+      ? (parsedCalls[i - 1].inputTokens + parsedCalls[i - 1].cacheReadTokens + parsedCalls[i - 1].cacheWriteTokens)
+      : 0;
+    if (i > 0 && prevCtx >= 20_000 && callCtx < prevCtx * 0.72) {
+      compactionDropCount += 1;
+      lastSavedTokens = prevCtx - callCtx;
+    }
     totalsSeries.push(callCtx);
     deltasSeries.push(Math.max(0, callCtx - prevCtx));
   }
@@ -200,16 +234,34 @@ export function buildContextSnapshot({
       })
     : 0;
 
-  // Step & turn analysis
+  // Step, compaction checkpoint, file, command & Skill analysis
   let turnCount = 0;
   let toolSteps = 0;
+  let checkpointSteps = 0;
+  let fileSkillChars = 0;
+  let historyChars = 0;
   const recentSteps = [];
   const fileEvents = [];
   const commandEvents = [];
+  const skillCounts = new Map();
+
+  const recordSkill = (name) => {
+    const clean = String(name || '').trim();
+    if (!clean) return;
+    skillCounts.set(clean, (skillCounts.get(clean) || 0) + 1);
+  };
 
   for (const st of steps) {
     const type = String(st?.type || st?.stepType || '');
-    if (type.includes('USER_INPUT')) turnCount += 1;
+    if (type.includes('USER_INPUT')) {
+      turnCount += 1;
+      const userTxt = String(st?.userInput?.userResponse || st?.metadata?.text || '');
+      historyChars += userTxt.length;
+      for (const sk of extractSkillNamesFromText(userTxt)) recordSkill(sk);
+    }
+    if (type.includes('CHECKPOINT') || type.includes('COMPACT')) {
+      checkpointSteps += 1;
+    }
     if (type.includes('TOOL') || type.includes('COMMAND') || type.includes('VIEW_FILE') || type.includes('CODE')) {
       toolSteps += 1;
     }
@@ -217,9 +269,23 @@ export function buildContextSnapshot({
       const cmd = st?.runCommand?.commandLine || st?.metadata?.commandLine || '';
       if (cmd) commandEvents.push(String(cmd).slice(0, 64));
     }
-    if (type.includes('FILE') || type.includes('WRITE') || type.includes('EDIT')) {
-      const pathStr = st?.metadata?.filePath || st?.writeToFile?.targetFile || '';
-      if (pathStr) fileEvents.push(String(pathStr).split('/').pop());
+    const pathStr = String(
+      st?.metadata?.filePath ||
+      st?.viewFile?.absolutePathUri ||
+      st?.writeToFile?.targetFile ||
+      st?.readFile?.path ||
+      ''
+    );
+    if (pathStr) {
+      for (const sk of extractSkillNamesFromText(pathStr)) recordSkill(sk);
+      const base = pathStr.split(/[\\/]/).pop();
+      if (base && (type.includes('FILE') || type.includes('WRITE') || type.includes('EDIT'))) {
+        fileEvents.push(base);
+      }
+      fileSkillChars += Math.max(400, Number(st?.metadata?.byteLength || st?.metadata?.contentLength || 1200));
+    }
+    if (type.includes('PLANNER') || type.includes('ASSISTANT')) {
+      historyChars += Number(st?.metadata?.contentLength || 800);
     }
     if (type) {
       recentSteps.push({
@@ -230,6 +296,47 @@ export function buildContextSnapshot({
   }
   if (turnCount === 0 && parsedCalls.length > 0) turnCount = Math.max(1, Math.ceil(parsedCalls.length / 2));
 
+  const skills = Array.from(skillCounts.entries())
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 8);
+
+  // Compaction & threshold warning
+  const compactionCount = Math.max(checkpointSteps, compactionDropCount);
+  const thresholdState = usedPercent >= 90 ? 'crit' : usedPercent >= 75 ? 'warn' : 'normal';
+  const warnLabel = thresholdState === 'crit'
+    ? '临近压缩'
+    : thresholdState === 'warn'
+      ? '高占用'
+      : 'LS 直连';
+
+  // Context Anatomy (System / Tool Defs / Files & Skills / History)
+  const refMeta = [...parsedCalls].reverse().find((c) => c.systemChars > 0 || c.toolsChars > 0) || latestCall;
+  const rawSystemTok = estimateTokensFromChars(refMeta?.systemChars || 0);
+  const rawToolDefTok = estimateTokensFromChars(refMeta?.toolsChars || 0);
+  const rawFileSkillTok = estimateTokensFromChars(fileSkillChars);
+  let systemTokens = rawSystemTok;
+  let toolDefTokens = rawToolDefTok;
+  let fileSkillTokens = rawFileSkillTok;
+  let historyTokens = 0;
+
+  if (usedTokens > 0) {
+    if (systemTokens === 0 && toolDefTokens === 0) {
+      // Fallback proportional estimate when LS omits promptSections/tools on includeMessages:false
+      systemTokens = Math.min(Math.round(usedTokens * 0.12), 14_000);
+      toolDefTokens = Math.min(Math.round(usedTokens * 0.16), 22_000);
+    }
+    const fixed = systemTokens + toolDefTokens;
+    const rem = Math.max(0, usedTokens - fixed);
+    fileSkillTokens = Math.min(Math.round(rem * 0.45), Math.max(rawFileSkillTok, Math.round(rem * (fileEvents.length || skills.length ? 0.25 : 0.08))));
+    historyTokens = Math.max(0, rem - fileSkillTokens);
+  }
+  const anatTotal = Math.max(1, systemTokens + toolDefTokens + fileSkillTokens + historyTokens);
+  const systemPct = usedTokens > 0 ? Math.round((systemTokens / anatTotal) * 100) : 0;
+  const toolDefPct = usedTokens > 0 ? Math.round((toolDefTokens / anatTotal) * 100) : 0;
+  const fileSkillPct = usedTokens > 0 ? Math.round((fileSkillTokens / anatTotal) * 100) : 0;
+  const historyPct = usedTokens > 0 ? Math.max(0, 100 - systemPct - toolDefPct - fileSkillPct) : 0;
+
   // Composition ratios inside usedTokens (100% sub-track)
   const toolRatio = usedTokens > 0 && toolSteps > 0 ? Math.min(20, Math.round((toolSteps / Math.max(1, steps.length)) * 30)) : 0;
   const nonTool = Math.max(0, 100 - toolRatio);
@@ -238,12 +345,17 @@ export function buildContextSnapshot({
   const freshPct = usedTokens > 0 ? Math.round((latestFresh / compDenom) * nonTool) : 0;
   const cacheWritePct = usedTokens > 0 ? Math.max(0, nonTool - cacheReadPct - freshPct) : 0;
 
-  // Speed metrics
+  // Speed & Burn Rate
   const avgTokPerSec = sumStreamSec > 0 ? Math.round((sumStreamOut / sumStreamSec) * 10) / 10 : null;
   const roundTokPerSec =
     latestCall?.streamingSec && latestCall.streamingSec > 0 && latestCall.outputTokens > 0
       ? Math.round((latestCall.outputTokens / latestCall.streamingSec) * 10) / 10
       : null;
+
+  const avgDeltaPerCall = deltasSeries.length > 1
+    ? Math.round(deltasSeries.slice(1).reduce((a, b) => a + b, 0) / (deltasSeries.length - 1))
+    : (deltasSeries[0] || 0);
+  const estTurnsLeft = avgDeltaPerCall > 0 ? Math.max(1, Math.floor(remainingTokens / avgDeltaPerCall)) : null;
 
   const thinkRatio = sumOutput > 0 && sumThinking > 0 ? Math.min(45, Math.round((sumThinking / (sumOutput + sumThinking)) * 100)) : 20;
   const toolTimeRatio = toolSteps > 0 ? Math.min(30, Math.round((toolSteps / Math.max(1, steps.length)) * 40)) : 15;
@@ -273,6 +385,28 @@ export function buildContextSnapshot({
       sessionCostUsd,
       roundCostUsd,
     },
+    compaction: {
+      count: compactionCount,
+      lastSavedTokens,
+      thresholdState,
+      warnLabel,
+    },
+    anatomy: {
+      systemTokens,
+      toolDefTokens,
+      historyTokens,
+      fileSkillTokens,
+      systemPct,
+      toolDefPct,
+      historyPct,
+      fileSkillPct,
+      toolCount: refMeta?.toolCount || 0,
+    },
+    burnRate: {
+      avgDeltaPerCall,
+      estTurnsLeft,
+    },
+    skills,
     tokenBreakdown: {
       cacheRead: sumCacheRead,
       freshInput: sumFresh,
@@ -391,7 +525,7 @@ export class ContextProbeService {
 
         let generatorMetadata = [];
         let steps = [];
-        let totalSteps = conversations.find((c) => c.id === targetId)?.stepCount ?? null;
+        const totalSteps = conversations.find((c) => c.id === targetId)?.stepCount ?? null;
 
         if (targetId) {
           const stepOffset = totalSteps && totalSteps > 40 ? totalSteps - 40 : 0;
