@@ -95,10 +95,21 @@
   let subtrackMode = 'comp';
   let trendMode = 'total';
   let drawerOpen = false;
-  let narrow = window.innerWidth < 312;
+  let narrow = window.innerWidth < 220;
   let loading = false;
   let detailsOpen = true;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function applyResponsiveScale() {
+    const rootEl = document.querySelector('.quobar-root');
+    if (!rootEl) return;
+    const avail = window.innerWidth - 16;
+    if (!narrow && avail > 0 && avail < 300) {
+      rootEl.style.zoom = String(Math.max(0.74, avail / 300));
+    } else {
+      rootEl.style.zoom = '';
+    }
+  }
 
   loadTwinGlass('standard').catch(() => {});
   loadTwinGlass('narrow').catch(() => {});
@@ -113,7 +124,8 @@
     surface.classList.toggle('gemini-twin-surface--narrow', narrow);
     root.className = `gemini-twin ${narrow ? 'gemini-twin--narrow' : 'gemini-twin--standard'}`;
     footer.style.display = narrow ? 'none' : 'grid';
-    subPanel.classList.toggle('hidden', narrow);
+    subPanel.classList.remove('hidden');
+    applyResponsiveScale();
 
     const pools = currentSnapshot?.pools ?? [];
     const webPool = pools[0];
@@ -542,10 +554,12 @@
   });
 
   window.addEventListener('resize', () => {
-    const nextNarrow = window.innerWidth < 312;
+    const nextNarrow = window.innerWidth < 220;
     if (nextNarrow !== narrow) {
       narrow = nextNarrow;
       buildDom();
+    } else {
+      applyResponsiveScale();
     }
   });
 
