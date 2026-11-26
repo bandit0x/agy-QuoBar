@@ -2,44 +2,81 @@
   const BRIDGE_URL = 'http://127.0.0.1:47621/web-quota';
   let lastPayloadKey = '';
 
-  function parseUsageLimits(text) {
-    if (!text) return null;
-    const normalized = text.replace(/\u00a0/g, ' ');
-    const lines = normalized.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+  const PERCENT_RE = /([-+]?\d+(?:[.,]\d+)?)\s*[%％]/;
+  const FIVE_RE = /\b(?:five|5)[ -]?hours?\b|(?:5|五)\s*[个個]?\s*小[時时]/i;
 
+  function isResetLine(lower) {
+    return (
+      lower.startsWith('reset') ||
+      lower.includes('fully refresh in') ||
+      lower.includes('完全刷新') ||
+      lower.startsWith('refreshes') ||
+      lower.includes('重置') ||
+      lower.startsWith('刷新时间')
+    );
+  }
+
+  function detectPeriod(line) {
+    const lower = line.toLowerCase();
+    if (isResetLine(lower)) return null;
+    if (
+      lower.includes('weekly') ||
+      lower.includes('week limit') ||
+      lower.includes('每周') ||
+      lower.includes('每週') ||
+      lower.includes('本周') ||
+      lower.includes('本週') ||
+      lower.includes('周限') ||
+      lower.includes('週限')
+    ) {
+      return 'weekly';
+    }
+    if (FIVE_RE.test(lower) || lower === 'current usage' || lower === '当前用量' || lower === '目前用量') {
+      return 'fiveHour';
+    }
+    return null;
+  }
+
+  function detectUsedDirection(line) {
+    const lower = line.toLowerCase();
+    if (isResetLine(lower)) return null;
+    const used = ['used', 'consumed', '已用', '已使用', '已消耗'].some((w) => lower.includes(w));
+    const left = ['remaining', 'left', '剩余', '剩餘', '可用'].some((w) => lower.includes(w));
+    if (used === left) return null;
+    return used;
+  }
+
+  function parseUsageLines(rawLines) {
+    let currentPeriod = null;
     let fiveHour = null;
     let weekly = null;
 
-    const extractPct = (str) => {
-      const m = str.match(/(\d+(?:\.\d+)?)\s*%/);
-      if (!m) return null;
-      const num = Number(m[1]);
-      if (!Number.isFinite(num) || num < 0 || num > 100) return null;
-      // If text says "used" / "已用", convert to remaining
-      if (/used|已使用|已用/i.test(str) && !/remaining|剩余/i.test(str)) {
-        return Math.round((100 - num) * 10) / 10;
+    for (const raw of rawLines) {
+      const line = raw.replace(/\u00a0/g, ' ').trim();
+      if (!line) continue;
+      const p = detectPeriod(line);
+      if (p) {
+        currentPeriod = p;
+        continue;
       }
-      return Math.round(num * 10) / 10;
-    };
+      if (!currentPeriod) continue;
 
-    const extractReset = (str) => {
-      const m = str.match(/(?:resets?|重置|刷新)[^\n]{0,40}/i);
-      return m ? m[0].trim() : null;
-    };
-
-    for (let i = 0; i < lines.length; i += 1) {
-      const windowText = [lines[i], lines[i + 1] || '', lines[i + 2] || ''].join(' ');
-      if (fiveHour === null && /(5[\s-]*(?:hour|hr|小时)|5h)/i.test(lines[i])) {
-        const pct = extractPct(windowText);
-        if (pct !== null) {
-          fiveHour = { remainingPercent: pct, resetHint: extractReset(windowText) };
-        }
+      const lower = line.toLowerCase();
+      if (isResetLine(lower)) {
+        const target = currentPeriod === 'fiveHour' ? fiveHour : weekly;
+        if (target && !target.resetHint) target.resetHint = line;
+        continue;
       }
-      if (weekly === null && /(weekly|week|每周|一周|7[\s-]*(?:day|天))/i.test(lines[i])) {
-        const pct = extractPct(windowText);
-        if (pct !== null) {
-          weekly = { remainingPercent: pct, resetHint: extractReset(windowText) };
-        }
+
+      const m = line.match(PERCENT_RE);
+      if (m) {
+        const num = Number(m[1].replace(',', '.'));
+        if (!Number.isFinite(num) || num < 0 || num > 100) continue;
+        const isUsed = detectUsedDirection(line);
+        const remaining = isUsed === true ? Math.round((100 - num) * 10) / 10 : Math.round(num * 10) / 10;
+        const entry = { remainingPercent: remaining, resetHint: null };
+        if (currentPeriod === 'fiveHour' && !fiveHour) fiveHour = entry;
+        if (currentPeriod === 'weekly' && !weekly) weekly = entry;
       }
     }
 
@@ -47,10 +84,21 @@
     return { source: 'chrome-extension', fiveHour, weekly };
   }
 
-  async function syncNow() {
-    if (!location.pathname.includes('usage')) return;
+  function collectLines() {
     const text = document.body?.innerText || '';
-    const parsed = parseUsageLimits(text);
+    const lines = text.split(/\n+/);
+    // Also inspect aria-labels on progressbars / usage rows (Gemini web often puts reset hints there)
+    document.querySelectorAll('[aria-label]').forEach((el) => {
+      const label = el.getAttribute('aria-label');
+      if (label && /[%％]|reset|重置|刷新|用量|usage/i.test(label)) {
+        lines.push(label);
+      }
+    });
+    return lines;
+  }
+
+  async function syncNow() {
+    const parsed = parseUsageLines(collectLines());
     if (!parsed) return;
     const key = JSON.stringify(parsed);
     if (key === lastPayloadKey) return;
@@ -72,6 +120,6 @@
   if (document.body) {
     observer.observe(document.body, { childList: true, subtree: true, characterData: true });
   }
-  setInterval(() => void syncNow(), 15_000);
+  setInterval(() => void syncNow(), 5000);
   void syncNow();
 })();
