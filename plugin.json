@@ -1,0 +1,12 @@
+{
+  "name": "quobar",
+  "displayName": "QuoBar",
+  "version": "0.1.0",
+  "description": "Real-time Google AI quota monitor for Antigravity 2.0: AG Gemini, AG Claude/GPT, and Gemini Web in a liquid-glass tri-chamber sidecar.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Refresh my Google AI quotas",
+    "How do I connect Gemini Web usage?",
+    "Show AG Gemini and Claude/GPT reset times"
+  ]
+}

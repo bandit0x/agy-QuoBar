@@ -1,0 +1,18 @@
+{
+  "command": "node",
+  "args": ["main.mjs"],
+  "restart_policy": "always",
+  "display_name": "QuoBar",
+  "description": "Real-time Google AI quota monitor (AG Gemini, AG Claude/GPT, Gemini Web) with liquid-glass tri-chamber UI.",
+  "has_web_ui": true,
+  "ui_config": {
+    "display_name": "QuoBar",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "QuoBar"
+      }
+    ]
+  }
+}
