@@ -93,7 +93,6 @@
   let currentContext = null;
   let selectedConvId = '';
   let subtrackMode = 'comp';
-  let trendMode = 'total';
   let drawerOpen = false;
   let narrow = window.innerWidth < 220;
   let loading = false;
@@ -234,40 +233,6 @@
       .join('');
   }
 
-  function renderTrend(trend) {
-    const series = trendMode === 'delta' ? (trend?.deltas || []) : (trend?.totals || []);
-    const areaEl = document.getElementById('ctx-trend-area');
-    const lineEl = document.getElementById('ctx-trend-line');
-    const dotEl = document.getElementById('ctx-trend-dot');
-
-    if (!series.length) {
-      areaEl.setAttribute('d', '');
-      lineEl.setAttribute('d', '');
-      dotEl.setAttribute('opacity', '0');
-      return;
-    }
-
-    const w = 264;
-    const h = 46;
-    const max = Math.max(1, ...series);
-    const pts = series.length === 1
-      ? [[0, h - 6 - (series[0] / max) * (h - 14)], [w, h - 6 - (series[0] / max) * (h - 14)]]
-      : series.map((v, idx) => {
-          const x = (idx / (series.length - 1)) * w;
-          const y = h - 5 - (v / max) * (h - 13);
-          return [x, y];
-        });
-
-    const d = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
-    const areaD = `${d} L${w},${h} L0,${h} Z`;
-    const last = pts[pts.length - 1];
-    lineEl.setAttribute('d', d);
-    areaEl.setAttribute('d', areaD);
-    dotEl.setAttribute('cx', last[0].toFixed(1));
-    dotEl.setAttribute('cy', last[1].toFixed(1));
-    dotEl.setAttribute('opacity', '1');
-  }
-
   function renderSubtrack(ctx) {
     if (!ctx) return;
     const r = subtrackMode === 'cache'
@@ -359,8 +324,12 @@
 
     renderSubtrack(ctx);
 
-    document.getElementById('ctx-kpi-cache').textContent = typeof ctx.cacheHitPercent === 'number' ? `${ctx.cacheHitPercent}%` : '—';
-    document.getElementById('ctx-kpi-cache-bar').style.width = `${clamp(ctx.cacheHitPercent || 0, 0, 100)}%`;
+    const cachePct = typeof ctx.cacheHitPercent === 'number' ? ctx.cacheHitPercent : null;
+    document.getElementById('ctx-kpi-cache').textContent = cachePct !== null ? `${cachePct}%` : '—';
+    document.getElementById('ctx-kpi-cache-bar').style.width = `${clamp(cachePct || 0, 0, 100)}%`;
+    const cacheCell = document.getElementById('ctx-kpi-cache-cell');
+    cacheCell.classList.toggle('is-cache-warn', cachePct !== null && cachePct >= 80 && cachePct < 90);
+    cacheCell.classList.toggle('is-cache-bad', cachePct !== null && cachePct < 80);
     document.getElementById('ctx-kpi-total').textContent = fmtTokens(ctx.totalSessionTokens);
     document.getElementById('ctx-kpi-cost').textContent = typeof ctx.sessionCostUsd === 'number' ? `$${ctx.sessionCostUsd.toFixed(2)}` : '—';
     document.getElementById('ctx-round-cost').textContent = typeof ctx.roundCostUsd === 'number' ? `$${ctx.roundCostUsd.toFixed(2)}` : '—';
@@ -378,8 +347,6 @@
     document.getElementById('spd-seg-think').style.width = `${sr.thinking}%`;
     document.getElementById('spd-seg-gen').style.width = `${sr.generation}%`;
     document.getElementById('spd-seg-tool').style.width = `${sr.tools}%`;
-
-    renderTrend(snap?.trend);
 
     const drw = snap?.drawer || {};
     const anat = snap?.anatomy || {};
@@ -541,18 +508,6 @@
     document.getElementById('btn-subtrack-cache').classList.add('active');
     document.getElementById('btn-subtrack-comp').classList.remove('active');
     if (currentContext?.context) renderSubtrack(currentContext.context);
-  });
-  document.getElementById('btn-trend-total').addEventListener('click', () => {
-    trendMode = 'total';
-    document.getElementById('btn-trend-total').classList.add('active');
-    document.getElementById('btn-trend-delta').classList.remove('active');
-    if (currentContext?.trend) renderTrend(currentContext.trend);
-  });
-  document.getElementById('btn-trend-delta').addEventListener('click', () => {
-    trendMode = 'delta';
-    document.getElementById('btn-trend-delta').classList.add('active');
-    document.getElementById('btn-trend-total').classList.remove('active');
-    if (currentContext?.trend) renderTrend(currentContext.trend);
   });
   document.getElementById('btn-ctx-drawer').addEventListener('click', () => {
     drawerOpen = !drawerOpen;

@@ -320,16 +320,51 @@ html, body {
 .kpi-cell { display: flex; flex-direction: column; justify-content: center; padding: 4px 6px; border-radius: 6px; background: linear-gradient(180deg, rgba(17, 24, 32, 0.92), rgba(11, 16, 22, 0.96)); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.85), inset 0 0 0 1px rgba(239, 183, 94, 0.16), 0 1px 0 rgba(210, 226, 236, 0.12); text-align: center; }
 .kpi-cell--cache {
   position: relative; overflow: hidden;
-  background: radial-gradient(ellipse at 50% 0%, rgba(100, 200, 155, 0.24), transparent 70%), linear-gradient(180deg, rgba(18, 34, 38, 0.95), rgba(10, 18, 24, 0.98));
-  box-shadow: inset 0 1px 0 rgba(168, 245, 208, 0.34), inset 0 0 0 1px rgba(100, 200, 155, 0.45), 0 0 10px rgba(74, 222, 128, 0.16);
+  --cache-glow: rgba(100, 200, 155, 0.24);
+  --cache-bg-top: rgba(18, 34, 38, 0.95);
+  --cache-rim: rgba(100, 200, 155, 0.45);
+  --cache-top-hi: rgba(168, 245, 208, 0.34);
+  --cache-shadow: rgba(74, 222, 128, 0.16);
+  --cache-lbl: #bcecd4;
+  --cache-val: #9bf3c4;
+  --cache-val-glow: rgba(100, 200, 155, 0.45);
+  --cache-bar: linear-gradient(90deg, #5eb8e8, #64c89b);
+  --cache-gem: linear-gradient(180deg, #86e3b5, #2f8a62);
+  background: radial-gradient(ellipse at 50% 0%, var(--cache-glow), transparent 70%), linear-gradient(180deg, var(--cache-bg-top), rgba(10, 18, 24, 0.98));
+  box-shadow: inset 0 1px 0 var(--cache-top-hi), inset 0 0 0 1px var(--cache-rim), 0 0 10px var(--cache-shadow);
+}
+.kpi-cell--cache.is-cache-warn {
+  --cache-glow: rgba(239, 183, 94, 0.26);
+  --cache-bg-top: rgba(38, 31, 16, 0.95);
+  --cache-rim: rgba(239, 183, 94, 0.52);
+  --cache-top-hi: rgba(255, 232, 178, 0.36);
+  --cache-shadow: rgba(239, 183, 94, 0.18);
+  --cache-lbl: #f6ddb0;
+  --cache-val: #ffd67d;
+  --cache-val-glow: rgba(239, 183, 94, 0.48);
+  --cache-bar: linear-gradient(90deg, #c9892a, #f7cc7f);
+  --cache-gem: linear-gradient(180deg, #ffe29c, #b57b28);
+}
+.kpi-cell--cache.is-cache-bad {
+  --cache-glow: rgba(248, 81, 73, 0.26);
+  --cache-bg-top: rgba(40, 18, 20, 0.95);
+  --cache-rim: rgba(248, 81, 73, 0.52);
+  --cache-top-hi: rgba(255, 188, 182, 0.34);
+  --cache-shadow: rgba(248, 81, 73, 0.18);
+  --cache-lbl: #ffc4be;
+  --cache-val: #ff8e86;
+  --cache-val-glow: rgba(248, 81, 73, 0.5);
+  --cache-bar: linear-gradient(90deg, #b8322a, #ff7b72);
+  --cache-gem: linear-gradient(180deg, #ffb4a8, #b82921);
 }
 .kpi-lbl { display: inline-flex; align-items: center; justify-content: center; gap: 4px; font-size: 8px; color: #9eb0c0; margin-bottom: 1px; }
-.kpi-cell--cache .kpi-lbl { color: #bcecd4; font-weight: 600; }
+.kpi-cell--cache .kpi-lbl { color: var(--cache-lbl); font-weight: 600; }
+.kpi-cell--cache .cache-gem { background: var(--cache-gem); }
 .kpi-val { font: italic 600 12px/1.1 Georgia, serif; color: #f8eddd; font-variant-numeric: lining-nums tabular-nums; }
-.kpi-val--cache { font-size: 14px; font-weight: 700; color: #9bf3c4; text-shadow: 0 1px 3px #04120c, 0 0 8px rgba(100, 200, 155, 0.45); }
+.kpi-val--cache { font-size: 14px; font-weight: 700; color: var(--cache-val); text-shadow: 0 1px 3px #04120c, 0 0 8px var(--cache-val-glow); }
 .kpi-val--gold { color: #f4cc85; }
 .kpi-mini-bar { height: 3px; margin-top: 3px; border-radius: 999px; background: rgba(6, 12, 18, 0.85); overflow: hidden; }
-.kpi-mini-bar span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #5eb8e8, #64c89b); box-shadow: 0 0 6px rgba(100, 200, 155, 0.65); transition: width 0.3s ease; }
+.kpi-mini-bar span { display: block; height: 100%; border-radius: 999px; background: var(--cache-bar); box-shadow: 0 0 6px var(--cache-val-glow); transition: width 0.3s ease; }
 
 .twin-sub-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .sub-chamber { padding: 7px 8px; }
@@ -351,11 +386,6 @@ html, body {
 .speed-mini-cell span { display: block; font-size: 7.5px; color: #95a7b8; }
 .speed-mini-cell b { font: italic 600 10.5px/1.2 Georgia, serif; color: #f6e7ce; font-variant-numeric: tabular-nums; }
 
-.scope-cavity {
-  padding: 7px 9px 6px;
-  background: linear-gradient(rgba(120, 175, 210, 0.06) 1px, transparent 1px) 0 0 / 100% 14px, linear-gradient(90deg, rgba(120, 175, 210, 0.05) 1px, transparent 1px) 0 0 / 28px 100%, radial-gradient(ellipse at 50% 0%, #1b2c3b 0%, #0c141d 68%, #080d14 100%);
-}
-.scope-svg { position: relative; z-index: 3; width: 100%; height: 46px; display: block; }
 
 .ctx-more-content { position: relative; z-index: 3; font-size: 10px; color: #c7d4e0; display: flex; flex-direction: column; gap: 6px; }
 .ctx-more-group-title { font: 600 9.5px/1 Georgia, serif; color: #f3d7a3; margin-bottom: 3px; }

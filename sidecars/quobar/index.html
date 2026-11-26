@@ -96,8 +96,8 @@
               </div>
 
               <div class="kpi-strip">
-                <div class="kpi-cell kpi-cell--cache">
-                  <div class="kpi-lbl"><i class="gem-dot seg-jade"></i>缓存命中</div>
+                <div id="ctx-kpi-cache-cell" class="kpi-cell kpi-cell--cache">
+                  <div class="kpi-lbl"><i class="gem-dot cache-gem"></i>缓存命中</div>
                   <div id="ctx-kpi-cache" class="kpi-val kpi-val--cache">—</div>
                   <div class="kpi-mini-bar"><span id="ctx-kpi-cache-bar" style="width: 0%;"></span></div>
                 </div>
@@ -174,35 +174,7 @@
             </div>
           </div>
 
-          <!-- 3. 示波器光学玻璃视窗：全景脉冲趋势 -->
-          <div class="glass-bezel">
-            <div class="glass-cavity scope-cavity">
-              <div class="sub-chamber-hdr" style="margin-bottom:4px;">
-                <span class="sub-chamber-title">全景脉冲趋势</span>
-                <div class="brass-switch" role="group" aria-label="趋势模式">
-                  <button id="btn-trend-total" type="button" class="active">总量</button>
-                  <button id="btn-trend-delta" type="button">Δ</button>
-                </div>
-              </div>
-              <svg id="ctx-trend-svg" class="scope-svg" viewBox="0 0 264 46" preserveAspectRatio="none">
-                <defs>
-                  <linearGradient id="scopeFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#5eb8e8" stop-opacity="0.42" />
-                    <stop offset="100%" stop-color="#5eb8e8" stop-opacity="0.02" />
-                  </linearGradient>
-                  <filter id="scopeGlow">
-                    <feGaussianBlur stdDeviation="1.8" result="b" />
-                    <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
-                  </filter>
-                </defs>
-                <path id="ctx-trend-area" d="" fill="url(#scopeFill)" />
-                <path id="ctx-trend-line" d="" fill="none" stroke="#7bd3ff" stroke-width="1.8" filter="url(#scopeGlow)" />
-                <circle id="ctx-trend-dot" cx="264" cy="40" r="2.8" fill="#ffedc4" stroke="#efb75e" stroke-width="1.2" opacity="0" />
-              </svg>
-            </div>
-          </div>
-
-          <!-- 4. 上下文解剖台 & Skill 追踪（直出展示） -->
+          <!-- 3. 上下文解剖台 & Skill 追踪（直出展示） -->
           <div class="glass-bezel">
             <div class="glass-cavity sub-chamber">
               <div class="sub-chamber-hdr" style="margin-bottom:6px;">
