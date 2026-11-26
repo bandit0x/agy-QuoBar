@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SidecarApp, Response } from 'sidecar_sdk';
 import { QuotaProbeService, writeWebQuotaFile } from './quota-probe.mjs';
+import { ContextProbeService } from './context-probe.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const BRIDGE_PORT = 47621;
@@ -30,6 +31,7 @@ const STATIC = {
 };
 
 const probeService = new QuotaProbeService();
+const contextProbeService = new ContextProbeService();
 
 // Local loopback receiver for the lightweight Gemini Web Chrome extension
 const bridgeServer = createServer((req, res) => {
@@ -90,6 +92,12 @@ for (const [route, [file, contentType]] of Object.entries(STATIC)) {
 app.api('/api/quota', async (data) => {
   const manual = data?.manual === '1' || data?.manual === 'true';
   return probeService.snapshot(manual);
+}, 'GET');
+
+app.api('/api/context', async (data) => {
+  const manual = data?.manual === '1' || data?.manual === 'true';
+  const conversationId = typeof data?.conversationId === 'string' && data.conversationId.trim() ? data.conversationId.trim() : null;
+  return contextProbeService.snapshot({ conversationId, manual });
 }, 'GET');
 
 app.api('/api/open-web-usage', async () => {

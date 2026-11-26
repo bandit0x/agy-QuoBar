@@ -9,6 +9,13 @@
     return f(path, options);
   }
 
+  function fmtTokens(n) {
+    if (typeof n !== 'number' || !Number.isFinite(n)) return '—';
+    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+    if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
+    return String(Math.round(n));
+  }
+
   // Elliptical week scale math ported verbatim from QuoDex GeminiTwinChambers.tsx
   function dialPoint(fraction, inset) {
     const angle = Math.PI * (1 - fraction);
@@ -36,24 +43,24 @@
     return { text, cx, y, width, height: 10.6 };
   }
 
-  function renderWeekScaleSvg(reading, narrow) {
+  function renderWeekScaleSvg(reading, isNarrow) {
     const value = reading.value;
     const stale = reading.stale;
-    const arc = narrow ? NARROW_ARC : STANDARD_ARC;
+    const arc = isNarrow ? NARROW_ARC : STANDARD_ARC;
     const fraction = (value ?? 0) / 100;
-    const badge = !narrow && value !== null ? pointerBadgeLayout(value) : null;
+    const badge = !isNarrow && value !== null ? pointerBadgeLayout(value) : null;
     return `
-      <svg class="twin-scale" viewBox="${narrow ? '0 0 80 46' : '0 0 134 94'}" preserveAspectRatio="none">
-        <path class="twin-rail" d="${arc}" ${narrow ? 'pathLength="100"' : ''} ${value === null ? `stroke-dasharray="${narrow ? '1.5 3' : '1.4 2.4'}"` : ''}/>
+      <svg class="twin-scale" viewBox="${isNarrow ? '0 0 80 46' : '0 0 134 94'}" preserveAspectRatio="none">
+        <path class="twin-rail" d="${arc}" ${isNarrow ? 'pathLength="100"' : ''} ${value === null ? `stroke-dasharray="${isNarrow ? '1.5 3' : '1.4 2.4'}"` : ''}/>
         ${value !== null ? `
-          <g opacity="${stale ? (narrow ? 0.65 : 0.7) : 1}">
-            ${value > 0 ? `<path class="twin-fill" d="${arc}" pathLength="100" stroke-dasharray="${value} ${narrow ? 101 : 100}"/>` : ''}
-            ${narrow
+          <g opacity="${stale ? (isNarrow ? 0.65 : 0.7) : 1}">
+            ${value > 0 ? `<path class="twin-fill" d="${arc}" pathLength="100" stroke-dasharray="${value} ${isNarrow ? 101 : 100}"/>` : ''}
+            ${isNarrow
               ? `<path class="twin-marker" d="${arc}" pathLength="100" stroke-dasharray=".25 110" stroke-dashoffset="${-Math.min(99.75, value)}"/>`
               : `<path class="twin-marker" d="M${dialPoint(fraction, -2)} L${dialPoint(fraction, 5.1)}"/>`}
           </g>
         ` : ''}
-        ${!narrow ? `<path class="twin-ticks" d="${TICKS_PATH}"/>` : ''}
+        ${!isNarrow ? `<path class="twin-ticks" d="${TICKS_PATH}"/>` : ''}
         ${badge ? `
           <g class="twin-pointer-badge" opacity="${stale ? 0.78 : 1}">
             <rect class="twin-pointer-pill" x="${(badge.cx - badge.width / 2).toFixed(2)}" y="${(badge.y - badge.height / 2).toFixed(2)}" width="${badge.width.toFixed(2)}" height="${badge.height}" rx="3.4"/>
@@ -83,10 +90,15 @@
   };
 
   let currentSnapshot = null;
+  let currentContext = null;
+  let selectedConvId = '';
+  let subtrackMode = 'comp';
+  let trendMode = 'total';
+  let drawerOpen = false;
   let narrow = window.innerWidth < 312;
   let loading = false;
   let detailsOpen = true;
-  let reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   loadTwinGlass('standard').catch(() => {});
   loadTwinGlass('narrow').catch(() => {});
@@ -138,19 +150,8 @@
       : `<span class="twin-pair">${dials}</span>${webPlaque}`;
   }
 
-  function updateDetails(snapshot) {
+  function updateQuotaMeta(snapshot) {
     const pools = snapshot?.pools ?? [];
-    const fmt = (v) => (typeof v === 'number' && Number.isFinite(v) ? `${Number(v.toFixed(1))}%` : '—');
-    const rows = [pools[1], pools[2], pools[0]].map((pool, i) => {
-      const name = ['AG Gemini', 'AG Claude/GPT', 'Gemini Web'][i];
-      const w5 = pool?.windows?.find((w) => w.period === 'fiveHour');
-      const w7 = pool?.windows?.find((w) => w.period === 'weekly');
-      const reset = w5?.resetHint || w7?.resetHint || (pool?.state === 'unconnected' ? '未连' : '—');
-      const stale = pool?.stale ? ' 上次' : '';
-      return `<tr><th>${name}</th><td>${fmt(w5?.remainingPercent)}${stale}</td><td>${fmt(w7?.remainingPercent)}</td><td>${reset}</td></tr>`;
-    });
-    document.getElementById('detail-tbody').innerHTML = rows.join('');
-
     const webDiag = pools[0]?.diagnostic;
     const banner = document.getElementById('diag-banner');
     if (webDiag) {
@@ -180,6 +181,178 @@
     document.getElementById('sync-meta').textContent = `同步于 ${hh}:${mm}:${ss}`;
   }
 
+  function renderDonut(tb) {
+    const arcsEl = document.getElementById('ctx-donut-arcs');
+    const totalEl = document.getElementById('ctx-donut-total');
+    const total = tb?.total || 0;
+    totalEl.textContent = total > 0 ? fmtTokens(total) : '—';
+    document.getElementById('tok-read').textContent = tb?.cacheRead ? fmtTokens(tb.cacheRead) : '—';
+    document.getElementById('tok-fresh').textContent = tb?.freshInput ? fmtTokens(tb.freshInput) : '—';
+    document.getElementById('tok-write').textContent = tb?.cacheWrite ? fmtTokens(tb.cacheWrite) : '—';
+    document.getElementById('tok-out').textContent = tb?.output ? fmtTokens(tb.output) : '—';
+
+    if (total <= 0) {
+      arcsEl.innerHTML = '';
+      return;
+    }
+    const circ = 2 * Math.PI * 27; // ~169.65
+    const parts = [
+      { val: tb.cacheRead || 0, color: '#9e7ee8' },
+      { val: tb.freshInput || 0, color: '#5eb8e8' },
+      { val: tb.cacheWrite || 0, color: '#efb75e' },
+      { val: tb.output || 0, color: '#64c89b' },
+    ];
+    let offset = 0;
+    arcsEl.innerHTML = parts
+      .filter((p) => p.val > 0)
+      .map((p) => {
+        const len = (p.val / total) * circ;
+        const svg = `<circle cx="44" cy="44" r="27" fill="none" stroke="${p.color}" stroke-width="7.5" stroke-dasharray="${len.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" />`;
+        offset += len;
+        return svg;
+      })
+      .join('');
+  }
+
+  function renderTrend(trend) {
+    const series = trendMode === 'delta' ? (trend?.deltas || []) : (trend?.totals || []);
+    const areaEl = document.getElementById('ctx-trend-area');
+    const lineEl = document.getElementById('ctx-trend-line');
+    const dotEl = document.getElementById('ctx-trend-dot');
+
+    if (!series.length) {
+      areaEl.setAttribute('d', '');
+      lineEl.setAttribute('d', '');
+      dotEl.setAttribute('opacity', '0');
+      return;
+    }
+
+    const w = 264;
+    const h = 46;
+    const max = Math.max(1, ...series);
+    const pts = series.length === 1
+      ? [[0, h - 6 - (series[0] / max) * (h - 14)], [w, h - 6 - (series[0] / max) * (h - 14)]]
+      : series.map((v, idx) => {
+          const x = (idx / (series.length - 1)) * w;
+          const y = h - 5 - (v / max) * (h - 13);
+          return [x, y];
+        });
+
+    const d = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+    const areaD = `${d} L${w},${h} L0,${h} Z`;
+    const last = pts[pts.length - 1];
+    lineEl.setAttribute('d', d);
+    areaEl.setAttribute('d', areaD);
+    dotEl.setAttribute('cx', last[0].toFixed(1));
+    dotEl.setAttribute('cy', last[1].toFixed(1));
+    dotEl.setAttribute('opacity', '1');
+  }
+
+  function renderSubtrack(ctx) {
+    if (!ctx) return;
+    const r = subtrackMode === 'cache'
+      ? (() => {
+          const sum = Math.max(1, ctx.cacheReadPct + ctx.cacheWritePct + ctx.freshPct);
+          return {
+            read: Math.round((ctx.cacheReadPct / sum) * 100),
+            fresh: Math.round((ctx.freshPct / sum) * 100),
+            write: Math.max(0, 100 - Math.round((ctx.cacheReadPct / sum) * 100) - Math.round((ctx.freshPct / sum) * 100)),
+            tools: 0,
+          };
+        })()
+      : { read: ctx.cacheReadPct, fresh: ctx.freshPct, write: ctx.cacheWritePct, tools: ctx.toolPct };
+
+    document.getElementById('cap-seg-read').style.width = `${r.read}%`;
+    document.getElementById('cap-seg-fresh').style.width = `${r.fresh}%`;
+    document.getElementById('cap-seg-write').style.width = `${r.write}%`;
+    document.getElementById('cap-seg-tools').style.width = `${r.tools}%`;
+
+    const items = [
+      `<span class="ctx-legend-item"><i class="gem-dot seg-violet"></i>读缓存 ${r.read}%</span>`,
+      `<span class="ctx-legend-item"><i class="gem-dot seg-aqua"></i>新增 ${r.fresh}%</span>`,
+      `<span class="ctx-legend-item"><i class="gem-dot seg-gold"></i>写缓存 ${r.write}%</span>`,
+    ];
+    if (subtrackMode === 'comp') {
+      items.push(`<span class="ctx-legend-item"><i class="gem-dot seg-jade"></i>工具 ${r.tools}%</span>`);
+    }
+    document.getElementById('ctx-legend').innerHTML = items.join('');
+  }
+
+  function renderContext(snap) {
+    currentContext = snap;
+    const lamp = document.getElementById('ctx-ls-lamp');
+    const lampText = document.getElementById('ctx-ls-status');
+    lamp.classList.toggle('is-offline', !snap?.connected);
+    lampText.textContent = snap?.connected ? 'LS 直连' : (snap?.diagnostic?.code || '未连接');
+
+    const select = document.getElementById('ctx-conv-select');
+    const convs = snap?.conversations || [];
+    if (convs.length) {
+      select.innerHTML = convs
+        .map((c, idx) => {
+          const label = c.title || `会话 ${c.id.slice(0, 8)}`;
+          const suffix = idx === 0 ? ' (最新)' : '';
+          return `<option value="${c.id}">${label}${suffix}</option>`;
+        })
+        .join('');
+      if (snap.selectedId) select.value = snap.selectedId;
+    } else {
+      select.innerHTML = '<option value="">暂无可用会话</option>';
+    }
+
+    document.getElementById('ctx-model-name').textContent = snap?.model || '—';
+    document.getElementById('ctx-step-pill').textContent = `第 ${snap?.turnCount ?? 0} 轮 · ${snap?.stepCount ?? 0} 步`;
+
+    const ctx = snap?.context || {};
+    document.getElementById('ctx-hero-num').textContent = fmtTokens(ctx.usedTokens);
+    document.getElementById('ctx-hero-cap').textContent = `/ ${fmtTokens(ctx.limitTokens)}`;
+    document.getElementById('ctx-hero-pct').textContent = typeof ctx.usedPercent === 'number' ? `${ctx.usedPercent}%` : '—%';
+    document.getElementById('ctx-hero-rem').textContent = `剩余 ${fmtTokens(ctx.remainingTokens)}`;
+
+    const fill = document.getElementById('ctx-tube-fill');
+    const pct = clamp(ctx.usedPercent || 0, 0, 100);
+    fill.style.width = `${pct}%`;
+    fill.classList.toggle('is-warn', pct >= 70 && pct < 90);
+    fill.classList.toggle('is-crit', pct >= 90);
+
+    renderSubtrack(ctx);
+
+    document.getElementById('ctx-kpi-cache').textContent = typeof ctx.cacheHitPercent === 'number' ? `${ctx.cacheHitPercent}%` : '—';
+    document.getElementById('ctx-kpi-cache-bar').style.width = `${clamp(ctx.cacheHitPercent || 0, 0, 100)}%`;
+    document.getElementById('ctx-kpi-total').textContent = fmtTokens(ctx.totalSessionTokens);
+    document.getElementById('ctx-kpi-cost').textContent = typeof ctx.sessionCostUsd === 'number' ? `$${ctx.sessionCostUsd.toFixed(2)}` : '—';
+    document.getElementById('ctx-round-cost').textContent = typeof ctx.roundCostUsd === 'number' ? `$${ctx.roundCostUsd.toFixed(2)}` : '—';
+
+    renderDonut(snap?.tokenBreakdown);
+
+    const spd = snap?.speed || {};
+    document.getElementById('ctx-speed-status').textContent = `⚡ ${spd.statusLabel || '待生成'}`;
+    document.getElementById('ctx-speed-avg').textContent = spd.avgTokPerSec ? String(Math.round(spd.avgTokPerSec)) : '—';
+    document.getElementById('ctx-speed-round').textContent = spd.roundTokPerSec ? `本轮峰值 ${Math.round(spd.roundTokPerSec)} tok/s` : '本轮峰值 —';
+    document.getElementById('ctx-speed-ttft').textContent = typeof spd.ttftSec === 'number' ? `${spd.ttftSec.toFixed(2)}s` : '—';
+    document.getElementById('ctx-speed-out').textContent = spd.roundOutputTokens ? fmtTokens(spd.roundOutputTokens) : '—';
+
+    const sr = spd.stageRatios || { thinking: 20, generation: 65, tools: 15 };
+    document.getElementById('spd-seg-think').style.width = `${sr.thinking}%`;
+    document.getElementById('spd-seg-gen').style.width = `${sr.generation}%`;
+    document.getElementById('spd-seg-tool').style.width = `${sr.tools}%`;
+
+    renderTrend(snap?.trend);
+
+    const drw = snap?.drawer || {};
+    const blocks = [];
+    if (drw.recentSteps?.length) {
+      blocks.push(`<div><div class="ctx-more-group-title">执行轨迹</div><div class="ctx-more-list">${drw.recentSteps.map((s) => `<span class="ctx-more-chip">${s.type}</span>`).join('')}</div></div>`);
+    }
+    if (drw.fileEvents?.length) {
+      blocks.push(`<div><div class="ctx-more-group-title">文件变更雷达</div><div class="ctx-more-list">${drw.fileEvents.map((f) => `<span class="ctx-more-chip">${f}</span>`).join('')}</div></div>`);
+    }
+    if (drw.commandEvents?.length) {
+      blocks.push(`<div><div class="ctx-more-group-title">终端命令审计</div><div class="ctx-more-list">${drw.commandEvents.map((c) => `<span class="ctx-more-chip">${c}</span>`).join('')}</div></div>`);
+    }
+    document.getElementById('ctx-more-content').innerHTML = blocks.join('') || '<div>暂无最近轨迹与审计记录</div>';
+  }
+
   function applySnapshot(snapshot) {
     currentSnapshot = snapshot;
     const now = performance.now();
@@ -194,10 +367,25 @@
     }
 
     buildDom();
-    updateDetails(snapshot);
+    updateQuotaMeta(snapshot);
   }
 
-  async function fetchQuota(manual = false) {
+  async function fetchContext(manual = false) {
+    try {
+      const qs = new URLSearchParams();
+      if (manual) qs.set('manual', '1');
+      if (selectedConvId) qs.set('conversationId', selectedConvId);
+      const q = qs.toString();
+      const res = await sidecarFetch(`/api/context${q ? `?${q}` : ''}`, { method: 'GET' });
+      if (!res.ok) return;
+      const data = await res.json();
+      renderContext(data);
+    } catch {
+      // ignore transient context poll errors
+    }
+  }
+
+  async function fetchAll(manual = false) {
     if (loading) return;
     loading = true;
     const btn = document.getElementById('btn-refresh');
@@ -205,9 +393,12 @@
     if (manual) document.getElementById('footer-status').textContent = '读取中…';
 
     try {
-      const res = await sidecarFetch(`/api/quota${manual ? '?manual=1' : ''}`, { method: 'GET' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
+      const [quotaRes] = await Promise.all([
+        sidecarFetch(`/api/quota${manual ? '?manual=1' : ''}`, { method: 'GET' }),
+        fetchContext(manual),
+      ]);
+      if (!quotaRes.ok) throw new Error(`HTTP ${quotaRes.status}`);
+      const data = await quotaRes.json();
       applySnapshot(data);
       if (manual && !reducedMotion) {
         pushMotion({ velocityX: 0.32, velocityY: -0.08, phase: 'released', elapsedMs: 16.7 });
@@ -263,10 +454,10 @@
     pushMotion({ velocityX: 0, velocityY: 0, phase: 'released', elapsedMs: 16.7 });
   });
 
-  document.getElementById('btn-refresh').addEventListener('click', () => void fetchQuota(true));
+  document.getElementById('btn-refresh').addEventListener('click', () => void fetchAll(true));
   document.getElementById('btn-details').addEventListener('click', () => {
     detailsOpen = !detailsOpen;
-    document.getElementById('detail-card').classList.toggle('hidden', !detailsOpen);
+    document.getElementById('ctx-chassis').classList.toggle('hidden', !detailsOpen);
   });
   document.getElementById('btn-connect-web').addEventListener('click', async () => {
     try { await sidecarFetch('/api/open-web-usage', { method: 'POST' }); } catch {}
@@ -274,6 +465,41 @@
   });
   document.getElementById('toggle-guide').addEventListener('click', () => {
     document.getElementById('bridge-guide').classList.toggle('hidden');
+  });
+
+  document.getElementById('ctx-conv-select').addEventListener('change', (e) => {
+    selectedConvId = e.target.value || '';
+    void fetchContext(true);
+  });
+  document.getElementById('btn-subtrack-comp').addEventListener('click', () => {
+    subtrackMode = 'comp';
+    document.getElementById('btn-subtrack-comp').classList.add('active');
+    document.getElementById('btn-subtrack-cache').classList.remove('active');
+    if (currentContext?.context) renderSubtrack(currentContext.context);
+  });
+  document.getElementById('btn-subtrack-cache').addEventListener('click', () => {
+    subtrackMode = 'cache';
+    document.getElementById('btn-subtrack-cache').classList.add('active');
+    document.getElementById('btn-subtrack-comp').classList.remove('active');
+    if (currentContext?.context) renderSubtrack(currentContext.context);
+  });
+  document.getElementById('btn-trend-total').addEventListener('click', () => {
+    trendMode = 'total';
+    document.getElementById('btn-trend-total').classList.add('active');
+    document.getElementById('btn-trend-delta').classList.remove('active');
+    if (currentContext?.trend) renderTrend(currentContext.trend);
+  });
+  document.getElementById('btn-trend-delta').addEventListener('click', () => {
+    trendMode = 'delta';
+    document.getElementById('btn-trend-delta').classList.add('active');
+    document.getElementById('btn-trend-total').classList.remove('active');
+    if (currentContext?.trend) renderTrend(currentContext.trend);
+  });
+  document.getElementById('btn-ctx-drawer').addEventListener('click', () => {
+    drawerOpen = !drawerOpen;
+    document.getElementById('ctx-more-body').classList.toggle('hidden', !drawerOpen);
+    document.getElementById('ctx-drawer-arrow').textContent = drawerOpen ? '收起 ▲' : '展开 ▼';
+    document.getElementById('btn-ctx-drawer').setAttribute('aria-expanded', String(drawerOpen));
   });
 
   window.addEventListener('resize', () => {
@@ -321,7 +547,8 @@
   }
 
   buildDom();
-  void fetchQuota(false);
-  setInterval(() => void fetchQuota(false), 60_000);
+  void fetchAll(false);
+  setInterval(() => void fetchAll(false), 60_000);
+  setInterval(() => void fetchContext(false), 15_000);
   requestAnimationFrame(tick);
 })();

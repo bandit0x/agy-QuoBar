@@ -1,0 +1,445 @@
+import { existsSync, readdirSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { discoverLocalHubs } from './quota-probe.mjs';
+
+const UUID_RE = /^[a-f\d-]{36}$/i;
+const DEFAULT_CONTEXT_LIMIT = 1_000_000;
+const MODEL_CONFIG_TTL_MS = 5 * 60_000;
+const AUTO_COOLDOWN_MS = 10_000;
+const MANUAL_COOLDOWN_MS = 2_000;
+
+export function parseDurationSeconds(val) {
+  if (typeof val === 'number' && Number.isFinite(val)) return val >= 0 ? val : null;
+  if (typeof val === 'string') {
+    const m = val.trim().match(/^(-?\d+(?:\.\d+)?)\s*s$/i);
+    if (m) {
+      const n = Number(m[1]);
+      return Number.isFinite(n) && n >= 0 ? n : null;
+    }
+    const ms = val.trim().match(/^(-?\d+(?:\.\d+)?)\s*ms$/i);
+    if (ms) {
+      const n = Number(ms[1]) / 1000;
+      return Number.isFinite(n) && n >= 0 ? n : null;
+    }
+  }
+  if (val && typeof val === 'object') {
+    const sec = Number(val.seconds ?? 0);
+    const nanos = Number(val.nanos ?? 0);
+    if (Number.isFinite(sec) && Number.isFinite(nanos)) {
+      const total = sec + nanos / 1e9;
+      return total >= 0 ? total : null;
+    }
+  }
+  return null;
+}
+
+function toNum(v) {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
+export function extractUsageFromGeneratorMeta(meta) {
+  if (!meta || typeof meta !== 'object') return null;
+  const cm = meta.chatModel || {};
+  const u = cm.usage || meta.usage || {};
+  const inputTokens = toNum(u.inputTokens ?? u.input_tokens ?? u.promptTokens);
+  const cacheReadTokens = toNum(u.cacheReadTokens ?? u.cache_read_tokens ?? u.cacheTokens ?? u.cachedContentTokenCount);
+  const cacheWriteTokens = toNum(u.cacheCreationTokens ?? u.cacheCreationInputTokens ?? u.cache_creation_input_tokens ?? u.cacheWriteTokens);
+  const outputTokens = toNum(u.outputTokens ?? u.output_tokens ?? u.candidatesTokenCount);
+  const thinkingTokens = toNum(u.thinkingOutputTokens ?? u.thinking_output_tokens ?? u.thoughtsTokenCount);
+  const model = String(cm.modelDisplayName || cm.model || cm.responseModel || cm.modelId || '').trim();
+  const ttftSec = parseDurationSeconds(cm.timeToFirstToken ?? cm.ttft);
+  const streamingSec = parseDurationSeconds(cm.streamingDuration ?? cm.totalDuration ?? cm.duration);
+  const hasAny = inputTokens > 0 || cacheReadTokens > 0 || cacheWriteTokens > 0 || outputTokens > 0 || Boolean(model);
+  if (!hasAny) return null;
+  return {
+    inputTokens,
+    cacheReadTokens,
+    cacheWriteTokens,
+    outputTokens,
+    thinkingTokens,
+    model,
+    modelRaw: String(cm.model || cm.modelId || '').trim(),
+    ttftSec,
+    streamingSec,
+    stepIndices: Array.isArray(meta.stepIndices) ? meta.stepIndices : [],
+  };
+}
+
+export function resolveModelLimit(modelName, modelRaw, modelConfigs = []) {
+  const needles = [modelRaw, modelName].filter(Boolean).map((s) => s.toLowerCase());
+  for (const cfg of modelConfigs) {
+    if (!cfg || typeof cfg !== 'object') continue;
+    const max = Number(cfg.maxTokens ?? cfg.max_tokens ?? cfg.contextWindow);
+    if (!Number.isFinite(max) || max <= 0) continue;
+    const label = String(cfg.label || cfg.modelDisplayName || cfg.model || cfg.modelOrAlias?.model || '').toLowerCase();
+    if (label && needles.some((n) => label.includes(n) || n.includes(label))) {
+      return max;
+    }
+  }
+  const lower = needles.join(' ');
+  if (lower.includes('claude') || lower.includes('sonnet') || lower.includes('opus')) return 200_000;
+  if (lower.includes('gpt-4') || lower.includes('o3') || lower.includes('o4')) return 200_000;
+  return DEFAULT_CONTEXT_LIMIT;
+}
+
+export function estimateCostUsd({ inputTokens = 0, cacheReadTokens = 0, cacheWriteTokens = 0, outputTokens = 0 }) {
+  // Reference blended API rates ($ per 1M tokens)
+  const inCost = (inputTokens / 1e6) * 1.25;
+  const readCost = (cacheReadTokens / 1e6) * 0.125;
+  const writeCost = (cacheWriteTokens / 1e6) * 1.56;
+  const outCost = (outputTokens / 1e6) * 5.0;
+  return Math.round((inCost + readCost + writeCost + outCost) * 10000) / 10000;
+}
+
+export function listLocalConversations(agDir = join(homedir(), '.gemini', 'antigravity'), limit = 15) {
+  const convDir = join(agDir, 'conversations');
+  if (!existsSync(convDir)) return [];
+  try {
+    const byId = new Map();
+    for (const name of readdirSync(convDir)) {
+      const m = name.match(/^([a-f\d-]{36})\.(pb|db)$/i);
+      if (!m) continue;
+      const full = join(convDir, name);
+      try {
+        const st = statSync(full);
+        if (!st.isFile()) continue;
+        const key = m[1].toLowerCase();
+        const prev = byId.get(key);
+        if (!prev || st.mtimeMs > prev.mtimeMs) {
+          byId.set(key, { id: m[1], mtimeMs: st.mtimeMs, title: null });
+        }
+      } catch {
+        // ignore stat errors
+      }
+    }
+    return Array.from(byId.values())
+      .sort((a, b) => b.mtimeMs - a.mtimeMs)
+      .slice(0, limit);
+  } catch {
+    return [];
+  }
+}
+
+export function buildContextSnapshot({
+  connected = false,
+  conversations = [],
+  selectedId = null,
+  generatorMetadata = [],
+  steps = [],
+  totalSteps = null,
+  modelConfigs = [],
+  diagnostic = null,
+  nowMs = Date.now(),
+} = {}) {
+  const parsedCalls = [];
+  for (const m of generatorMetadata) {
+    const parsed = extractUsageFromGeneratorMeta(m);
+    if (parsed) parsedCalls.push(parsed);
+  }
+
+  const latestCall = parsedCalls.length ? parsedCalls[parsedCalls.length - 1] : null;
+  const activeConv = conversations.find((c) => c.id === selectedId) || conversations[0] || null;
+  const title = activeConv?.title || '未命名会话';
+  const model = latestCall?.model || '—';
+
+  // Latest context occupancy (single request context)
+  const latestFresh = latestCall?.inputTokens ?? 0;
+  const latestCacheRead = latestCall?.cacheReadTokens ?? 0;
+  const latestCacheWrite = latestCall?.cacheWriteTokens ?? 0;
+  const usedTokens = latestFresh + latestCacheRead + latestCacheWrite;
+  const limitTokens = resolveModelLimit(model, latestCall?.modelRaw, modelConfigs);
+  const remainingTokens = Math.max(0, limitTokens - usedTokens);
+  const usedPercent = limitTokens > 0 ? Math.min(100, Math.round((usedTokens / limitTokens) * 1000) / 10) : 0;
+
+  // Cumulative session totals across generator calls
+  let sumFresh = 0;
+  let sumCacheRead = 0;
+  let sumCacheWrite = 0;
+  let sumOutput = 0;
+  let sumThinking = 0;
+  let sumStreamSec = 0;
+  let sumStreamOut = 0;
+  const totalsSeries = [];
+  const deltasSeries = [];
+
+  for (let i = 0; i < parsedCalls.length; i += 1) {
+    const c = parsedCalls[i];
+    sumFresh += c.inputTokens;
+    sumCacheRead += c.cacheReadTokens;
+    sumCacheWrite += c.cacheWriteTokens;
+    sumOutput += c.outputTokens;
+    sumThinking += c.thinkingTokens;
+    if (c.streamingSec && c.streamingSec > 0 && c.outputTokens > 0) {
+      sumStreamSec += c.streamingSec;
+      sumStreamOut += c.outputTokens;
+    }
+    const callCtx = c.inputTokens + c.cacheReadTokens + c.cacheWriteTokens;
+    const prevCtx = i > 0 ? (parsedCalls[i - 1].inputTokens + parsedCalls[i - 1].cacheReadTokens + parsedCalls[i - 1].cacheWriteTokens) : 0;
+    totalsSeries.push(callCtx);
+    deltasSeries.push(Math.max(0, callCtx - prevCtx));
+  }
+
+  const totalSessionTokens = sumFresh + sumCacheRead + sumCacheWrite + sumOutput;
+  const totalInputBase = sumFresh + sumCacheRead + sumCacheWrite;
+  const cacheHitPercent = totalInputBase > 0 ? Math.round((sumCacheRead / totalInputBase) * 1000) / 10 : 0;
+
+  const sessionCostUsd = estimateCostUsd({
+    inputTokens: sumFresh,
+    cacheReadTokens: sumCacheRead,
+    cacheWriteTokens: sumCacheWrite,
+    outputTokens: sumOutput,
+  });
+  const roundCostUsd = latestCall
+    ? estimateCostUsd({
+        inputTokens: latestCall.inputTokens,
+        cacheReadTokens: latestCall.cacheReadTokens,
+        cacheWriteTokens: latestCall.cacheWriteTokens,
+        outputTokens: latestCall.outputTokens,
+      })
+    : 0;
+
+  // Step & turn analysis
+  let turnCount = 0;
+  let toolSteps = 0;
+  const recentSteps = [];
+  const fileEvents = [];
+  const commandEvents = [];
+
+  for (const st of steps) {
+    const type = String(st?.type || st?.stepType || '');
+    if (type.includes('USER_INPUT')) turnCount += 1;
+    if (type.includes('TOOL') || type.includes('COMMAND') || type.includes('VIEW_FILE') || type.includes('CODE')) {
+      toolSteps += 1;
+    }
+    if (type.includes('COMMAND')) {
+      const cmd = st?.runCommand?.commandLine || st?.metadata?.commandLine || '';
+      if (cmd) commandEvents.push(String(cmd).slice(0, 64));
+    }
+    if (type.includes('FILE') || type.includes('WRITE') || type.includes('EDIT')) {
+      const pathStr = st?.metadata?.filePath || st?.writeToFile?.targetFile || '';
+      if (pathStr) fileEvents.push(String(pathStr).split('/').pop());
+    }
+    if (type) {
+      recentSteps.push({
+        type: type.replace(/^CORTEX_STEP_TYPE_/, ''),
+        status: String(st?.status || '').replace(/^CORTEX_STEP_STATUS_/, ''),
+      });
+    }
+  }
+  if (turnCount === 0 && parsedCalls.length > 0) turnCount = Math.max(1, Math.ceil(parsedCalls.length / 2));
+
+  // Composition ratios inside usedTokens (100% sub-track)
+  const toolRatio = usedTokens > 0 && toolSteps > 0 ? Math.min(20, Math.round((toolSteps / Math.max(1, steps.length)) * 30)) : 0;
+  const nonTool = Math.max(0, 100 - toolRatio);
+  const compDenom = Math.max(1, latestCacheRead + latestFresh + latestCacheWrite);
+  const cacheReadPct = usedTokens > 0 ? Math.round((latestCacheRead / compDenom) * nonTool) : 0;
+  const freshPct = usedTokens > 0 ? Math.round((latestFresh / compDenom) * nonTool) : 0;
+  const cacheWritePct = usedTokens > 0 ? Math.max(0, nonTool - cacheReadPct - freshPct) : 0;
+
+  // Speed metrics
+  const avgTokPerSec = sumStreamSec > 0 ? Math.round((sumStreamOut / sumStreamSec) * 10) / 10 : null;
+  const roundTokPerSec =
+    latestCall?.streamingSec && latestCall.streamingSec > 0 && latestCall.outputTokens > 0
+      ? Math.round((latestCall.outputTokens / latestCall.streamingSec) * 10) / 10
+      : null;
+
+  const thinkRatio = sumOutput > 0 && sumThinking > 0 ? Math.min(45, Math.round((sumThinking / (sumOutput + sumThinking)) * 100)) : 20;
+  const toolTimeRatio = toolSteps > 0 ? Math.min(30, Math.round((toolSteps / Math.max(1, steps.length)) * 40)) : 15;
+  const genRatio = Math.max(10, 100 - thinkRatio - toolTimeRatio);
+
+  return {
+    observedAtMs: nowMs,
+    connected,
+    diagnostic,
+    conversations,
+    selectedId: activeConv?.id || selectedId || null,
+    title,
+    model,
+    turnCount,
+    stepCount: totalSteps ?? steps.length,
+    context: {
+      usedTokens,
+      limitTokens,
+      remainingTokens,
+      usedPercent,
+      cacheReadPct,
+      freshPct,
+      cacheWritePct,
+      toolPct: usedTokens > 0 ? toolRatio : 0,
+      cacheHitPercent,
+      totalSessionTokens,
+      sessionCostUsd,
+      roundCostUsd,
+    },
+    tokenBreakdown: {
+      cacheRead: sumCacheRead,
+      freshInput: sumFresh,
+      cacheWrite: sumCacheWrite,
+      output: sumOutput,
+      total: totalSessionTokens,
+      roundCostUsd,
+    },
+    speed: {
+      avgTokPerSec,
+      roundTokPerSec,
+      ttftSec: latestCall?.ttftSec ?? null,
+      roundOutputTokens: latestCall?.outputTokens ?? 0,
+      stageRatios: { thinking: thinkRatio, generation: genRatio, tools: toolTimeRatio },
+      statusLabel: roundTokPerSec ? (roundTokPerSec >= 40 ? '正常' : '偏慢') : '待生成',
+    },
+    trend: {
+      totals: totalsSeries.slice(-16),
+      deltas: deltasSeries.slice(-16),
+    },
+    drawer: {
+      recentSteps: recentSteps.slice(-6).reverse(),
+      fileEvents: Array.from(new Set(fileEvents)).slice(-5),
+      commandEvents: commandEvents.slice(-4),
+    },
+  };
+}
+
+export class ContextProbeService {
+  constructor() {
+    this.cachedSnapshot = null;
+    this.lastAtMs = 0;
+    this.lastConvId = null;
+    this.cachedModelConfigs = [];
+    this.lastConfigsAtMs = 0;
+  }
+
+  async callLs(hub, method, body = {}) {
+    const res = await fetch(`http://${hub.address}/exa.language_server_pb.LanguageServerService/${method}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-codeium-csrf-token': hub.csrfToken,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(3500),
+    });
+    if (!res.ok) throw new Error(`LS HTTP ${res.status}`);
+    return res.json();
+  }
+
+  async snapshot({ conversationId = null, manual = false } = {}) {
+    const nowMs = Date.now();
+    const cooldown = manual ? MANUAL_COOLDOWN_MS : AUTO_COOLDOWN_MS;
+    if (
+      this.cachedSnapshot &&
+      this.lastConvId === (conversationId || this.cachedSnapshot.selectedId) &&
+      nowMs - this.lastAtMs < cooldown
+    ) {
+      return this.cachedSnapshot;
+    }
+
+    const hubs = discoverLocalHubs();
+    const localConvs = listLocalConversations();
+    if (!hubs.length) {
+      return buildContextSnapshot({
+        connected: false,
+        conversations: localConvs,
+        selectedId: conversationId || localConvs[0]?.id || null,
+        diagnostic: { code: 'QCB-230', message: '未检测到本地 Antigravity 运行时' },
+        nowMs,
+      });
+    }
+
+    let lastErr = { code: 'QCB-248', message: '无法连接本地 Language Server' };
+    for (const hub of hubs) {
+      try {
+        const trajRes = await this.callLs(hub, 'GetAllCascadeTrajectories', {});
+        const summaries = trajRes?.trajectorySummaries || {};
+        const byId = new Map(localConvs.map((c) => [c.id.toLowerCase(), { ...c }]));
+        for (const [id, info] of Object.entries(summaries)) {
+          if (!UUID_RE.test(id)) continue;
+          const key = id.toLowerCase();
+          const title = typeof info?.summary === 'string' && info.summary.trim() ? info.summary.trim() : null;
+          const modMs = info?.lastModifiedTime ? Date.parse(info.lastModifiedTime) : NaN;
+          const stepCount = Number(info?.stepCount ?? 0) || null;
+          if (byId.has(key)) {
+            const row = byId.get(key);
+            if (title) row.title = title;
+            if (Number.isFinite(modMs) && modMs > row.mtimeMs) row.mtimeMs = modMs;
+            if (stepCount) row.stepCount = stepCount;
+          } else {
+            byId.set(key, { id, title, mtimeMs: Number.isFinite(modMs) ? modMs : 0, stepCount });
+          }
+        }
+        const conversations = Array.from(byId.values())
+          .sort((a, b) => b.mtimeMs - a.mtimeMs)
+          .slice(0, 15);
+
+        if (nowMs - this.lastConfigsAtMs > MODEL_CONFIG_TTL_MS || !this.cachedModelConfigs.length) {
+          try {
+            const statusRes = await this.callLs(hub, 'GetUserStatus', {});
+            const cfgs = statusRes?.userStatus?.cascadeModelConfigs || statusRes?.cascadeModelConfigs || [];
+            if (Array.isArray(cfgs) && cfgs.length) {
+              this.cachedModelConfigs = cfgs;
+              this.lastConfigsAtMs = nowMs;
+            }
+          } catch {
+            // non-fatal
+          }
+        }
+
+        const targetId = conversationId && UUID_RE.test(conversationId)
+          ? conversationId
+          : conversations[0]?.id || null;
+
+        let generatorMetadata = [];
+        let steps = [];
+        let totalSteps = conversations.find((c) => c.id === targetId)?.stepCount ?? null;
+
+        if (targetId) {
+          const stepOffset = totalSteps && totalSteps > 40 ? totalSteps - 40 : 0;
+          const [gmRes, stepsRes] = await Promise.all([
+            this.callLs(hub, 'GetCascadeTrajectoryGeneratorMetadata', {
+              cascadeId: targetId,
+              generatorMetadataOffset: 0,
+              includeMessages: false,
+            }).catch(() => ({ generatorMetadata: [] })),
+            this.callLs(hub, 'GetCascadeTrajectorySteps', {
+              cascadeId: targetId,
+              stepOffset,
+              trajectoryVerbosity: 1,
+            }).catch(() => ({ steps: [] })),
+          ]);
+          generatorMetadata = Array.isArray(gmRes?.generatorMetadata) ? gmRes.generatorMetadata : [];
+          steps = Array.isArray(stepsRes?.steps) ? stepsRes.steps : [];
+        }
+
+        const snap = buildContextSnapshot({
+          connected: true,
+          conversations,
+          selectedId: targetId,
+          generatorMetadata,
+          steps,
+          totalSteps,
+          modelConfigs: this.cachedModelConfigs,
+          diagnostic: null,
+          nowMs,
+        });
+        this.cachedSnapshot = snap;
+        this.lastAtMs = nowMs;
+        this.lastConvId = targetId;
+        return snap;
+      } catch (err) {
+        lastErr = { code: 'QCB-248', message: err?.message || '读取上下文失败' };
+      }
+    }
+
+    if (this.cachedSnapshot) {
+      return { ...this.cachedSnapshot, connected: false, diagnostic: lastErr, observedAtMs: nowMs };
+    }
+    return buildContextSnapshot({
+      connected: false,
+      conversations: localConvs,
+      selectedId: conversationId || localConvs[0]?.id || null,
+      diagnostic: lastErr,
+      nowMs,
+    });
+  }
+}

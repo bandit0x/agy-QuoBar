@@ -26,18 +26,189 @@
         <button id="btn-connect-web" class="diag-btn" type="button">打开网页同步</button>
       </div>
 
-      <div id="detail-card" class="detail-card">
-        <table class="detail-table" aria-label="Google AI 额度明细">
-          <thead>
-            <tr>
-              <th>来源</th>
-              <th>5 小时</th>
-              <th>一周</th>
-              <th>重置</th>
-            </tr>
-          </thead>
-          <tbody id="detail-tbody"></tbody>
-        </table>
+      <!-- 一体式拉丝钛金壳体 + 内凹液态玻璃光学视窗：上下文 & 详情 -->
+      <div id="ctx-chassis" class="ctx-chassis">
+        <div class="ctx-chassis-inner">
+          <div class="ctx-plaque-bar">
+            <span class="ctx-plaque-title">CONTEXT <small>· 上下文 &amp; 详情</small></span>
+            <span id="ctx-ls-lamp" class="ctx-lamp"><i class="ctx-lamp-gem"></i><span id="ctx-ls-status">连接中…</span></span>
+          </div>
+
+          <div class="ctx-conv-bar">
+            <div class="ctx-select-bezel">
+              <select id="ctx-conv-select" class="ctx-select" aria-label="选择会话">
+                <option value="">自动探测当前会话…</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 1. 主光学液态玻璃舱 -->
+          <div class="glass-bezel">
+            <div class="glass-cavity">
+              <div class="ctx-meta-row">
+                <span id="ctx-model-name" class="ctx-model-name">—</span>
+                <span id="ctx-step-pill" class="ctx-step-pill">第 0 轮 · 0 步</span>
+              </div>
+
+              <div class="ctx-hero">
+                <div class="ctx-hero-left">
+                  <span id="ctx-hero-num" class="ctx-hero-num">—</span>
+                  <span id="ctx-hero-cap" class="ctx-hero-cap">/ —</span>
+                </div>
+                <div class="ctx-hero-right">
+                  <span id="ctx-hero-pct" class="ctx-hero-pct">—%</span>
+                  <div id="ctx-hero-rem" class="ctx-hero-rem">剩余 —</div>
+                </div>
+              </div>
+
+              <div class="liquid-tube-wrap">
+                <div class="liquid-tube">
+                  <div id="ctx-tube-fill" class="liquid-tube-fill" style="width: 0%;"></div>
+                </div>
+                <div class="tube-ticks">
+                  <span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span>
+                </div>
+              </div>
+
+              <div class="capillary-hdr">
+                <span>构成占比</span>
+                <div class="brass-switch" role="group" aria-label="构成模式">
+                  <button id="btn-subtrack-comp" type="button" class="active">已用 100%</button>
+                  <button id="btn-subtrack-cache" type="button">缓存结构</button>
+                </div>
+              </div>
+              <div id="ctx-capillary-tube" class="capillary-tube">
+                <span id="cap-seg-read" class="cap-seg seg-violet" style="width: 0%;"></span>
+                <span id="cap-seg-fresh" class="cap-seg seg-aqua" style="width: 0%;"></span>
+                <span id="cap-seg-write" class="cap-seg seg-gold" style="width: 0%;"></span>
+                <span id="cap-seg-tools" class="cap-seg seg-jade" style="width: 0%;"></span>
+              </div>
+              <div id="ctx-legend" class="ctx-legend">
+                <span class="ctx-legend-item"><i class="gem-dot seg-violet"></i>读缓存 0%</span>
+                <span class="ctx-legend-item"><i class="gem-dot seg-aqua"></i>新增 0%</span>
+                <span class="ctx-legend-item"><i class="gem-dot seg-gold"></i>写缓存 0%</span>
+                <span class="ctx-legend-item"><i class="gem-dot seg-jade"></i>工具 0%</span>
+              </div>
+
+              <div class="kpi-strip">
+                <div class="kpi-cell kpi-cell--cache">
+                  <div class="kpi-lbl"><i class="gem-dot seg-jade"></i>缓存命中</div>
+                  <div id="ctx-kpi-cache" class="kpi-val kpi-val--cache">—</div>
+                  <div class="kpi-mini-bar"><span id="ctx-kpi-cache-bar" style="width: 0%;"></span></div>
+                </div>
+                <div class="kpi-cell">
+                  <div class="kpi-lbl">会话累计</div>
+                  <div id="ctx-kpi-total" class="kpi-val">—</div>
+                </div>
+                <div class="kpi-cell">
+                  <div class="kpi-lbl">会话估值</div>
+                  <div id="ctx-kpi-cost" class="kpi-val kpi-val--gold">—</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. 双子光学玻璃舱 -->
+          <div class="twin-sub-grid">
+            <div class="glass-bezel">
+              <div class="glass-cavity sub-chamber">
+                <div class="sub-chamber-hdr">
+                  <span class="sub-chamber-title">Token 构成</span>
+                  <span id="ctx-round-cost" class="sub-chamber-tag">—</span>
+                </div>
+                <div class="ring-layout">
+                  <svg id="ctx-donut-svg" viewBox="0 0 88 88" width="66" height="66" aria-hidden="true">
+                    <defs>
+                      <filter id="glowRing">
+                        <feGaussianBlur stdDeviation="1.4" result="blur" />
+                        <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+                      </filter>
+                    </defs>
+                    <circle cx="44" cy="44" r="32" fill="rgba(7,12,19,0.72)" stroke="rgba(239,183,94,0.22)" stroke-width="1" />
+                    <circle cx="44" cy="44" r="27" fill="none" stroke="rgba(154,178,198,0.12)" stroke-width="7.5" />
+                    <g id="ctx-donut-arcs" filter="url(#glowRing)" transform="rotate(-90 44 44)"></g>
+                    <text id="ctx-donut-total" x="44" y="42" text-anchor="middle" fill="#fff2da" font-family="Georgia, serif" font-style="italic" font-size="13.5" font-weight="700">—</text>
+                    <text x="44" y="53" text-anchor="middle" fill="#b4c4d2" font-size="7.5">TOKENS</text>
+                  </svg>
+                  <div class="ring-stats">
+                    <div class="ring-stat-item"><span>读缓</span><b id="tok-read">—</b></div>
+                    <div class="ring-stat-item"><span>新增</span><b id="tok-fresh">—</b></div>
+                    <div class="ring-stat-item"><span>写缓</span><b id="tok-write">—</b></div>
+                    <div class="ring-stat-item"><span>输出</span><b id="tok-out">—</b></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="glass-bezel">
+              <div class="glass-cavity sub-chamber">
+                <div class="sub-chamber-hdr">
+                  <span class="sub-chamber-title">流式速率</span>
+                  <span id="ctx-speed-status" class="sub-chamber-tag">⚡ 待生成</span>
+                </div>
+                <div class="speed-hero">
+                  <span id="ctx-speed-avg" class="speed-hero-val">—</span><span class="speed-hero-unit">tok/s</span>
+                  <div id="ctx-speed-round" class="speed-hero-sub">本轮峰值 —</div>
+                </div>
+                <div class="speed-mini-grid">
+                  <div class="speed-mini-cell">
+                    <span>首字延迟</span>
+                    <b id="ctx-speed-ttft">—</b>
+                  </div>
+                  <div class="speed-mini-cell">
+                    <span>本次输出</span>
+                    <b id="ctx-speed-out">—</b>
+                  </div>
+                </div>
+                <div class="capillary-tube" style="margin-bottom:0;height:5px;">
+                  <span id="spd-seg-think" class="cap-seg seg-violet" style="width: 20%;"></span>
+                  <span id="spd-seg-gen" class="cap-seg seg-aqua" style="width: 65%;"></span>
+                  <span id="spd-seg-tool" class="cap-seg seg-gold" style="width: 15%;"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. 示波器光学玻璃视窗：全景脉冲趋势 -->
+          <div class="glass-bezel">
+            <div class="glass-cavity scope-cavity">
+              <div class="sub-chamber-hdr" style="margin-bottom:4px;">
+                <span class="sub-chamber-title">全景脉冲趋势</span>
+                <div class="brass-switch" role="group" aria-label="趋势模式">
+                  <button id="btn-trend-total" type="button" class="active">总量</button>
+                  <button id="btn-trend-delta" type="button">Δ</button>
+                </div>
+              </div>
+              <svg id="ctx-trend-svg" class="scope-svg" viewBox="0 0 264 46" preserveAspectRatio="none">
+                <defs>
+                  <linearGradient id="scopeFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#5eb8e8" stop-opacity="0.42" />
+                    <stop offset="100%" stop-color="#5eb8e8" stop-opacity="0.02" />
+                  </linearGradient>
+                  <filter id="scopeGlow">
+                    <feGaussianBlur stdDeviation="1.8" result="b" />
+                    <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+                  </filter>
+                </defs>
+                <path id="ctx-trend-area" d="" fill="url(#scopeFill)" />
+                <path id="ctx-trend-line" d="" fill="none" stroke="#7bd3ff" stroke-width="1.8" filter="url(#scopeGlow)" />
+                <circle id="ctx-trend-dot" cx="264" cy="40" r="2.8" fill="#ffedc4" stroke="#efb75e" stroke-width="1.2" opacity="0" />
+              </svg>
+            </div>
+          </div>
+
+          <!-- 展开的诊断与审计抽屉 -->
+          <div id="ctx-more-body" class="glass-bezel hidden">
+            <div id="ctx-more-content" class="glass-cavity ctx-more-content"></div>
+          </div>
+        </div>
+
+        <footer class="ctx-chassis-footer">
+          <button id="btn-ctx-drawer" class="ctx-drawer-trigger" type="button" aria-expanded="false">
+            <span>解剖台 · 轨迹 · 雷达 · 审计</span>
+            <small id="ctx-drawer-arrow">展开 ▼</small>
+          </button>
+        </footer>
       </div>
 
       <div class="meta-row">
