@@ -55,6 +55,66 @@ export function extractSkillNamesFromText(text) {
   return found;
 }
 
+const NON_TOOL_STEP_TYPES = new Set([
+  'USER_INPUT',
+  'PLANNER_RESPONSE',
+  'CHECKPOINT',
+  'COMPACT',
+  'CONVERSATION_HISTORY',
+  'SYSTEM_MESSAGE',
+  'EPHEMERAL_MESSAGE',
+  'ERROR_MESSAGE',
+]);
+
+function parseToolArgs(tc) {
+  if (!tc || typeof tc !== 'object') return {};
+  if (tc.args && typeof tc.args === 'object') return tc.args;
+  if (tc.arguments && typeof tc.arguments === 'object') return tc.arguments;
+  const raw = tc.argumentsJson ?? tc.arguments_json;
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
+export function classifyToolExecution(rawName, args = {}, step = null) {
+  const name = String(rawName || '').trim();
+  if (!name) return null;
+
+  if (name.toLowerCase() === 'call_mcp_tool') {
+    const server = String(args.ServerName ?? args.serverName ?? args.server_name ?? '').trim();
+    const tool = String(args.ToolName ?? args.toolName ?? args.tool_name ?? '').trim();
+    const label = server && tool ? `${server} · ${tool}` : (tool || server || 'call_mcp_tool');
+    return { kind: 'mcp', name: label };
+  }
+
+  if (name.startsWith('mcp_')) {
+    const rest = name.slice(4);
+    const dupServer = rest.match(/^([a-z0-9-]+)_\1_(.+)$/i);
+    const label = dupServer ? `${dupServer[1]} · ${dupServer[2]}` : rest;
+    return { kind: 'mcp', name: label };
+  }
+
+  const stepType = String(step?.type || step?.stepType || '');
+  if (step?.mcpTool || step?.callMcpTool || stepType.includes('MCP')) {
+    const src = step?.mcpTool || step?.callMcpTool || step?.metadata?.mcpTool || args || {};
+    const server = String(src.serverName ?? src.server_name ?? src.ServerName ?? '').trim();
+    const tool = String(src.toolName ?? src.tool_name ?? src.ToolName ?? (name.includes('MCP') ? '' : name)).trim();
+    const label = server && tool ? `${server} · ${tool}` : (tool || server || 'mcp_tool');
+    return { kind: 'mcp', name: label };
+  }
+
+  return {
+    kind: 'tool',
+    name: name.replace(/^CORTEX_STEP_TYPE_/, '').toLowerCase(),
+  };
+}
+
 export function extractUsageFromGeneratorMeta(meta) {
   if (!meta || typeof meta !== 'object') return null;
   const cm = meta.chatModel || {};
@@ -234,7 +294,7 @@ export function buildContextSnapshot({
       })
     : 0;
 
-  // Step, compaction checkpoint, file, command & Skill analysis
+  // Step, compaction checkpoint, file, command, Skill, MCP & Tool analysis
   let turnCount = 0;
   let toolSteps = 0;
   let checkpointSteps = 0;
@@ -244,6 +304,9 @@ export function buildContextSnapshot({
   const fileEvents = [];
   const commandEvents = [];
   const skillCounts = new Map();
+  const mcpCounts = new Map();
+  const toolCounts = new Map();
+  const seenToolCallIds = new Set();
 
   const recordSkill = (name) => {
     const clean = String(name || '').trim();
@@ -251,13 +314,32 @@ export function buildContextSnapshot({
     skillCounts.set(clean, (skillCounts.get(clean) || 0) + 1);
   };
 
+  const recordExecution = (rawName, args = {}, step = null, callId = null) => {
+    const idStr = callId ? String(callId).trim() : '';
+    if (idStr) {
+      if (seenToolCallIds.has(idStr)) return;
+      seenToolCallIds.add(idStr);
+    }
+    const classified = classifyToolExecution(rawName, args, step);
+    if (!classified) return;
+    const targetMap = classified.kind === 'mcp' ? mcpCounts : toolCounts;
+    targetMap.set(classified.name, (targetMap.get(classified.name) || 0) + 1);
+  };
+
   for (const st of steps) {
     const type = String(st?.type || st?.stepType || '');
+    let stepSkillRecorded = false;
+    let duplicateToolCall = false;
+    const recordStepSkill = (sk) => {
+      recordSkill(sk);
+      stepSkillRecorded = true;
+    };
+
     if (type.includes('USER_INPUT')) {
       turnCount += 1;
       const userTxt = String(st?.userInput?.userResponse || st?.metadata?.text || '');
       historyChars += userTxt.length;
-      for (const sk of extractSkillNamesFromText(userTxt)) recordSkill(sk);
+      for (const sk of extractSkillNamesFromText(userTxt)) recordStepSkill(sk);
     }
     if (type.includes('CHECKPOINT') || type.includes('COMPACT')) {
       checkpointSteps += 1;
@@ -269,6 +351,48 @@ export function buildContextSnapshot({
       const cmd = st?.runCommand?.commandLine || st?.metadata?.commandLine || '';
       if (cmd) commandEvents.push(String(cmd).slice(0, 64));
     }
+
+    const toolCalls = st?.plannerResponse?.toolCalls || st?.toolCalls || st?.tool_calls;
+    if (Array.isArray(toolCalls) && toolCalls.length) {
+      for (const tc of toolCalls) {
+        if (!tc?.name) continue;
+        const idStr = tc.id || tc.callId ? String(tc.id || tc.callId).trim() : '';
+        if (idStr && seenToolCallIds.has(idStr)) {
+          duplicateToolCall = true;
+          continue;
+        }
+        const args = parseToolArgs(tc);
+        const argPath = String(
+          args.Path ?? args.path ?? args.AbsolutePath ?? args.file_path ?? args.targetFile ?? ''
+        );
+        if (argPath) {
+          for (const sk of extractSkillNamesFromText(argPath)) recordStepSkill(sk);
+        }
+        recordExecution(tc.name, args, st, idStr);
+      }
+    } else if (st?.metadata?.toolCall?.name) {
+      const tc = st.metadata.toolCall;
+      const idStr = tc.id || tc.callId ? String(tc.id || tc.callId).trim() : '';
+      if (idStr && seenToolCallIds.has(idStr)) {
+        duplicateToolCall = true;
+      } else {
+        const args = parseToolArgs(tc);
+        const argPath = String(
+          args.Path ?? args.path ?? args.AbsolutePath ?? args.file_path ?? args.targetFile ?? ''
+        );
+        if (argPath) {
+          for (const sk of extractSkillNamesFromText(argPath)) recordStepSkill(sk);
+        }
+        recordExecution(tc.name, args, st, idStr);
+      }
+    } else {
+      const shortType = type.replace(/^CORTEX_STEP_TYPE_/, '');
+      if (shortType && !NON_TOOL_STEP_TYPES.has(shortType)) {
+        const stepArgs = st?.mcpTool || st?.callMcpTool || st?.runCommand || st?.viewFile || st?.writeToFile || st?.readFile || st?.metadata || {};
+        recordExecution(shortType, stepArgs, st, null);
+      }
+    }
+
     const pathStr = String(
       st?.metadata?.filePath ||
       st?.viewFile?.absolutePathUri ||
@@ -277,18 +401,20 @@ export function buildContextSnapshot({
       ''
     );
     if (pathStr) {
-      for (const sk of extractSkillNamesFromText(pathStr)) recordSkill(sk);
+      if (!stepSkillRecorded && !duplicateToolCall) {
+        for (const sk of extractSkillNamesFromText(pathStr)) recordStepSkill(sk);
+      }
       const base = pathStr.split(/[\\/]/).pop();
       if (base && (type.includes('FILE') || type.includes('WRITE') || type.includes('EDIT'))) {
         fileEvents.push(base);
       }
       fileSkillChars += Math.max(400, Number(st?.metadata?.byteLength || st?.metadata?.contentLength || 1200));
-    } else if (st && typeof st === 'object') {
+    } else if (!stepSkillRecorded && !duplicateToolCall && !(Array.isArray(toolCalls) && toolCalls.length) && st && typeof st === 'object') {
       // Fallback scan for SKILL.md references inside tool args / planner calls
       try {
         const raw = JSON.stringify(st);
         if (raw.includes('SKILL.md') || raw.includes('skill.md')) {
-          for (const sk of extractSkillNamesFromText(raw)) recordSkill(sk);
+          for (const sk of extractSkillNamesFromText(raw)) recordStepSkill(sk);
         }
       } catch {
         // ignore serialization errors
@@ -306,10 +432,13 @@ export function buildContextSnapshot({
   }
   if (turnCount === 0 && parsedCalls.length > 0) turnCount = Math.max(1, Math.ceil(parsedCalls.length / 2));
 
-  const skills = Array.from(skillCounts.entries())
+  const toSortedList = (map) => Array.from(map.entries())
     .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 8);
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
+  const skills = toSortedList(skillCounts);
+  const mcps = toSortedList(mcpCounts);
+  const tools = toSortedList(toolCounts);
 
   // Compaction & threshold warning
   const compactionCount = Math.max(checkpointSteps, compactionDropCount);
@@ -417,6 +546,8 @@ export function buildContextSnapshot({
       estTurnsLeft,
     },
     skills,
+    mcps,
+    tools,
     tokenBreakdown: {
       cacheRead: sumCacheRead,
       freshInput: sumFresh,
@@ -466,6 +597,25 @@ export class ContextProbeService {
     });
     if (!res.ok) throw new Error(`LS HTTP ${res.status}`);
     return res.json();
+  }
+
+  async fetchAllSteps(hub, cascadeId, totalSteps = null) {
+    const all = [];
+    let offset = 0;
+    for (let page = 0; page < 20; page += 1) {
+      const res = await this.callLs(hub, 'GetCascadeTrajectorySteps', {
+        cascadeId,
+        stepOffset: offset,
+        trajectoryVerbosity: 3,
+      }).catch(() => ({ steps: [] }));
+      const batch = Array.isArray(res?.steps) ? res.steps : [];
+      if (!batch.length) break;
+      all.push(...batch);
+      offset += batch.length;
+      if (totalSteps && all.length >= totalSteps) break;
+      if (all.length >= 2000) break;
+    }
+    return all;
   }
 
   async snapshot({ conversationId = null, manual = false } = {}) {
@@ -538,21 +688,16 @@ export class ContextProbeService {
         const totalSteps = conversations.find((c) => c.id === targetId)?.stepCount ?? null;
 
         if (targetId) {
-          const stepOffset = totalSteps && totalSteps > 50 ? totalSteps - 50 : 0;
-          const [gmRes, stepsRes] = await Promise.all([
+          const [gmRes, allSteps] = await Promise.all([
             this.callLs(hub, 'GetCascadeTrajectoryGeneratorMetadata', {
               cascadeId: targetId,
               generatorMetadataOffset: 0,
               includeMessages: false,
             }).catch(() => ({ generatorMetadata: [] })),
-            this.callLs(hub, 'GetCascadeTrajectorySteps', {
-              cascadeId: targetId,
-              stepOffset,
-              trajectoryVerbosity: 3,
-            }).catch(() => ({ steps: [] })),
+            this.fetchAllSteps(hub, targetId, totalSteps),
           ]);
           generatorMetadata = Array.isArray(gmRes?.generatorMetadata) ? gmRes.generatorMetadata : [];
-          steps = Array.isArray(stepsRes?.steps) ? stepsRes.steps : [];
+          steps = allSteps;
         }
 
         const snap = buildContextSnapshot({

@@ -174,15 +174,28 @@
             </div>
           </div>
 
-          <!-- 3. 上下文解剖台 & Skill 追踪（直出展示） -->
+          <!-- 3. 上下文解剖台 & 执行追踪（Skill / MCP / 工具） -->
           <div class="glass-bezel">
             <div class="glass-cavity sub-chamber">
               <div class="sub-chamber-hdr" style="margin-bottom:6px;">
-                <span class="sub-chamber-title">上下文解剖台 &amp; Skills</span>
-                <span id="ctx-skill-count" class="sub-chamber-tag">0 Skill</span>
+                <span class="sub-chamber-title">上下文解剖台 &amp; 执行追踪</span>
+                <span id="ctx-skill-count" class="sub-chamber-tag">0 Skill · 0 MCP · 0 工具</span>
               </div>
               <div id="ctx-anatomy-list" class="anat-list"></div>
-              <div id="ctx-skill-row" class="skill-row"></div>
+              <div class="exec-tracker">
+                <div class="exec-group">
+                  <div class="exec-group-hdr"><span>Skill</span><b id="ctx-skill-total">0 次</b></div>
+                  <div id="ctx-skill-row" class="exec-chips"></div>
+                </div>
+                <div class="exec-group">
+                  <div class="exec-group-hdr"><span>MCP</span><b id="ctx-mcp-total">0 次</b></div>
+                  <div id="ctx-mcp-row" class="exec-chips"></div>
+                </div>
+                <div class="exec-group">
+                  <div class="exec-group-hdr"><span>工具</span><b id="ctx-tool-total">0 次</b></div>
+                  <div id="ctx-tool-row" class="exec-chips"></div>
+                </div>
+              </div>
             </div>
           </div>
 

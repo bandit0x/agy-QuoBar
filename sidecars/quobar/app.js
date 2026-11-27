@@ -16,6 +16,14 @@
     return String(Math.round(n));
   }
 
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
   // Elliptical week scale math ported verbatim from QuoDex GeminiTwinChambers.tsx
   function dialPoint(fraction, inset) {
     const angle = Math.PI * (1 - fraction);
@@ -351,6 +359,8 @@
     const drw = snap?.drawer || {};
     const anat = snap?.anatomy || {};
     const skills = snap?.skills || [];
+    const mcps = snap?.mcps || [];
+    const tools = snap?.tools || [];
 
     const anatRows = [
       ['系统提示', anat.systemPct || 0, anat.systemTokens || 0, 'seg-violet'],
@@ -361,10 +371,24 @@
     document.getElementById('ctx-anatomy-list').innerHTML = anatRows
       .map(([lbl, p, tok, cls]) => `<div class="anat-row"><span>${lbl}</span><div class="anat-bar"><span class="${cls}" style="width:${p}%"></span></div><span class="anat-val">${fmtTokens(tok)}</span></div>`)
       .join('');
-    document.getElementById('ctx-skill-count').textContent = `${skills.length} Skill`;
-    document.getElementById('ctx-skill-row').innerHTML = skills.length
-      ? skills.map((s) => `<span class="skill-chip">${s.name}${s.count > 1 ? ` ×${s.count}` : ''}</span>`).join('')
-      : '<span class="skill-empty">本会话暂未触发 Skill（读入 SKILL.md 时自动捕获）</span>';
+
+    const sumExec = (arr) => arr.reduce((acc, item) => acc + (Number(item?.count) || 0), 0);
+    const skillTotal = sumExec(skills);
+    const mcpTotal = sumExec(mcps);
+    const toolTotal = sumExec(tools);
+
+    document.getElementById('ctx-skill-count').textContent = `${skills.length} Skill · ${mcps.length} MCP · ${tools.length} 工具`;
+    document.getElementById('ctx-skill-total').textContent = `${skillTotal} 次`;
+    document.getElementById('ctx-mcp-total').textContent = `${mcpTotal} 次`;
+    document.getElementById('ctx-tool-total').textContent = `${toolTotal} 次`;
+
+    const renderExecChips = (list, cls, emptyText) => (list.length
+      ? list.map((item) => `<span class="${cls}" title="${escapeHtml(item.name)} ×${item.count}">${escapeHtml(item.name)} <b>×${item.count}</b></span>`).join('')
+      : `<span class="skill-empty">${emptyText}</span>`);
+
+    document.getElementById('ctx-skill-row').innerHTML = renderExecChips(skills, 'skill-chip', '暂无');
+    document.getElementById('ctx-mcp-row').innerHTML = renderExecChips(mcps, 'mcp-chip', '暂无');
+    document.getElementById('ctx-tool-row').innerHTML = renderExecChips(tools, 'tool-chip', '暂无');
 
     const blocks = [];
     if (drw.recentSteps?.length) {

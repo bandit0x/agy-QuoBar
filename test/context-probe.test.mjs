@@ -4,6 +4,7 @@ import {
   parseDurationSeconds,
   extractUsageFromGeneratorMeta,
   extractSkillNamesFromText,
+  classifyToolExecution,
   resolveModelLimit,
   buildContextSnapshot,
 } from '../sidecars/quobar/context-probe.mjs';
@@ -121,5 +122,60 @@ test('extractSkillNamesFromText and buildContextSnapshot detect skills, compacti
   assert.equal(snap.compaction.thresholdState, 'warn');
   assert.equal(snap.compaction.warnLabel, '高占用');
   assert.deepEqual(snap.skills, [{ name: 'impeccable', count: 2 }]);
+  assert.deepEqual(snap.tools, [{ name: 'view_file', count: 2 }]);
+  assert.deepEqual(snap.mcps, []);
   assert.equal(snap.anatomy.systemPct + snap.anatomy.toolDefPct + snap.anatomy.fileSkillPct + snap.anatomy.historyPct, 100);
+});
+
+test('classifyToolExecution and buildContextSnapshot count skills, MCPs and tools without double counting', () => {
+  assert.deepEqual(
+    classifyToolExecution('mcp_figma_figma_get_design_context'),
+    { kind: 'mcp', name: 'figma · get_design_context' }
+  );
+  assert.deepEqual(
+    classifyToolExecution('call_mcp_tool', { ServerName: 'canva_canva', ToolName: 'edit-design' }),
+    { kind: 'mcp', name: 'canva_canva · edit-design' }
+  );
+  assert.deepEqual(
+    classifyToolExecution('read_file'),
+    { kind: 'tool', name: 'read_file' }
+  );
+
+  const snap = buildContextSnapshot({
+    connected: true,
+    conversations: [{ id: '33333333-3333-3333-3333-333333333333', title: '工具统计测试', mtimeMs: 3000 }],
+    selectedId: '33333333-3333-3333-3333-333333333333',
+    steps: [
+      {
+        type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+        plannerResponse: {
+          toolCalls: [
+            { id: 'c1', name: 'read_file', argumentsJson: JSON.stringify({ Path: 'C:/skills/ponytail/SKILL.md' }) },
+            { id: 'c2', name: 'read_file', argumentsJson: JSON.stringify({ Path: 'src/app.js' }) },
+            { id: 'c3', name: 'mcp_agy-fast_fast_batch_search', argumentsJson: '{}' },
+            { id: 'c4', name: 'call_mcp_tool', argumentsJson: JSON.stringify({ ServerName: 'figma_figma', ToolName: 'get_screenshot' }) },
+          ],
+        },
+      },
+      // Duplicate callId from execution step should not double count
+      {
+        type: 'CORTEX_STEP_TYPE_VIEW_FILE',
+        metadata: { toolCall: { id: 'c1', name: 'read_file' }, filePath: 'C:/skills/ponytail/SKILL.md' },
+      },
+      {
+        type: 'CORTEX_STEP_TYPE_RUN_COMMAND',
+        runCommand: { commandLine: 'npm test' },
+      },
+    ],
+  });
+
+  assert.deepEqual(snap.skills, [{ name: 'ponytail', count: 1 }]);
+  assert.deepEqual(snap.mcps, [
+    { name: 'agy-fast_fast_batch_search', count: 1 },
+    { name: 'figma_figma · get_screenshot', count: 1 },
+  ]);
+  assert.deepEqual(snap.tools, [
+    { name: 'read_file', count: 2 },
+    { name: 'run_command', count: 1 },
+  ]);
 });
